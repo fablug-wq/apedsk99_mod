@@ -136,6 +136,7 @@ VDESC  EQU  V+>442                    * Viewdata: after ESC
 CURVIS EQU  V+>444                    * Viewdata: the cursor on (DC1 / DC4)
 PATBAS EQU  V+>446                    * PETSCII, Viewdata: the patterns' address
 PCOLR  EQU  V+>448                    * PETSCII: the colour (C64 number)
+DBGV   EQU  V+>460                    * build.sh debug: values shown in the list
 RECBUF EQU  V+>700                    * 128 bytes
 NAME   EQU  V+>800                    * the line editor's buffer, 40
 FNAME  EQU  V+>830                    * the address book file: length, name (40)

@@ -56,7 +56,7 @@ Sources:
 - `ROM/menu.a99`, bank 0: the BBS list, the connection popup, the options, LOAD / SAVE, the firmware check and the F18A check;
 - `ROM/term.a99` and `ROM/pet.a99`, bank 1: telnet, ANSI, PETSCII, the screen;
 - bank 2: the 64-column font, copied to the 32K (>A000) when a 64-column session starts; `ROM/xmodem.a99` and `ROM/special.a99`: XMODEM; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
-- bank 3: empty. In the first 1.1 XMODEM, PETSCII and Viewdata were there, and on Fabrizio's FinalGROM 99 that code did not run (PETSCII gave a screen of garbage), while banks 0–2 work: so everything moved to bank 2.
+- bank 3: empty (in the first 1.1 XMODEM, PETSCII and Viewdata were there; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below).
 - texts in `ROM/text_*.a99` (menus) and `ROM/term_*.a99`, `ROM/xm_*.a99` (session, transfers: bank 1, which shows them);
 - generated: `font.a99` (`font.py`, 40/80 columns), `font64.a99` (`font64.py`), `inv0.a99` and `inv1.a99` (`inverse.py`), `special_font.a99` (`special.py`: the PETSCII graphics and a few Viewdata signs).
 
@@ -67,7 +67,7 @@ It needs the 32K memory expansion and the firmware of this branch, and works wit
 ### Using it
 
 1. Choose APEDSK TERMINAL from the cartridge menu.
-2. It checks the firmware (CLOSE, then RECV with the sentinel). Older firmware, or no APEDSK99: a screen that says so, and any key goes back to the title screen. It also checks for an F18A.
+2. It checks the firmware (CLOSE, then RECV with the sentinel). Older firmware, or no APEDSK99: a screen that says so, and any key goes back to the title screen. It also checks for an F18A: unlocked, status register 1 must read >E0 twice in a row. One read is not enough: a TMS9918 with interrupts off keeps its frame flag set, and with the sprite flags left by the screen before it can read >E0 once (it did on Fabrizio's console, and PETSCII then set the F18A registers on the 9918: 32 columns, the name table over the patterns). The read clears the 9918's flag; the F18A answers >E0 every time.
 3. The **BBS list** (the main screen) starts empty: nothing is read from disk until L.
    - Up to 25 BBSes, 15 on the screen; FCTN-E / FCTN-X choose one, and the list scrolls. Under the list: the chosen one and how many there are (`3/12`).
    - ENTER opens the **connection popup** with the chosen BBS; **N** opens it empty, for a new one.

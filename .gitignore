@@ -2,3 +2,4 @@ harness/cosim/firmware_server
 __pycache__/
 ROM/apeterm.lst
 ROM/APETERMI8.bin
+ROM/APEDBG8.bin

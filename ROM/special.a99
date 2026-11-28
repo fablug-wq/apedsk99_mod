@@ -21,6 +21,10 @@ VCONC  EQU  V+>452                    * conceal
 * at the start of a PETSCII or Viewdata session (TERM, bank 1)
 SPINIT DECT R10
        MOV  R11,*R10
+       .ifdef DEBUG
+       INC  @DBGV+6
+       MOV  @COLM,@DBGV+2
+       .endif
        LI   R0,PATTAB
        MOV  @COLM,R1
        JEQ  SI1
@@ -78,6 +82,10 @@ PALVDT BYTE >00,>00,>0F,>00,>00,>F0,>0F,>F0,>00,>0F,>0F,>0F,>00,>FF,>0F,>FF
 ********************************************************************************
 PFONT  DECT R10
        MOV  R11,*R10
+       .ifdef DEBUG
+       MOV  @PATBAS,@DBGV
+       INC  @DBGV+4
+       .endif
        CLR  R5                        * the screen code
 PFN1    CI   R5,>40
        JHE  PFN4

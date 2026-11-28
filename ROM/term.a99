@@ -45,6 +45,16 @@ TI0    LI   R0,24
        LI   R1,FONTSV
        LI   R2,2048
        BL   @VMBR
+       .ifdef DEBUG
+       CLR  R0                        * the sum of the font kept, the first glyph
+       LI   R1,FONTSV+>208            * of A
+       LI   R2,1024
+DB1    A    *R1+,R0
+       DEC  R2
+       JNE  DB1
+       MOV  R0,@DBGV+8
+       MOV  @FONTSV+>208,@DBGV+10
+       .endif
 TI0A   MOV  @COLM,R0
        JEQ  TI40
        DEC  R0

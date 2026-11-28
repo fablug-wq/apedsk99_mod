@@ -34,6 +34,13 @@ START0 LI   R10,STACK
        CLR  @LTOP
        CLR  @LSEL
        CLR  @BKMSGP
+       .ifdef DEBUG
+       LI   R0,DBGV
+       LI   R1,6
+SD1    CLR  *R0+
+       DEC  R1
+       JNE  SD1
+       .endif
        LI   R0,DEFFN
        LI   R1,FNAME
        LI   R2,DEFFNE-DEFFN
@@ -60,18 +67,25 @@ DEFOPT LI   R0,1
        B    *R11
 
 * F18A? unlock, status register 1 = >E0, then reset its registers (locks it)
-* (on a 9918 the writes land in R1, R2 and R7, which VINIT rewrites)
+* (on a 9918 the writes land in R1, R2 and R7, which VINIT rewrites). Read
+* twice: a 9918 with interrupts off keeps its frame flag, and with the sprite
+* flags left by the screen before it can read >E0 once; the read clears the
+* flag, while the F18A answers >E0 every time.
 F18DET DECT R10
        MOV  R11,*R10
        BL   @F18UNL
        LI   R0,>0F01
        BL   @VWTR
        MOVB @VDPSTA,R1
+       MOVB @VDPSTA,R2
        LI   R0,>0F00
        BL   @VWTR
        CLR  @F18
        ANDI R1,>E000
        CI   R1,>E000
+       JNE  FD1
+       ANDI R2,>E000
+       CI   R2,>E000
        JNE  FD1
        SETO @F18
 FD1    LI   R0,>3280
@@ -89,6 +103,9 @@ BKREDR BL   @CLS
        LI   R3,BKSCR
        BL   @DRAWL
        BL   @BKLIST
+       .ifdef DEBUG
+       BL   @DBGPR
+       .endif
        MOV  @BKMSGP,R1
        JEQ  BKLOOP
        CLR  @BKMSGP
@@ -121,6 +138,31 @@ BKSHOW MOV  R0,@LSEL
        BL   @LSIGHT
        BL   @BKLIST
        JMP  BKLOOP
+
+       .ifdef DEBUG
+* row 1: PATBAS COLM PFONT-calls SPINIT-calls font-sum glyph-A, in hex
+DBGPR  DECT R10
+       MOV  R11,*R10
+       LI   R0,40
+       BL   @VWA
+       LI   R3,DBGV
+       LI   R4,6
+DP1    MOV  *R3+,R5
+       LI   R6,4
+DP2    SRC  R5,12
+       MOV  R5,R1
+       ANDI R1,>000F
+       MOVB @HEXD(R1),@VDPWD
+       DEC  R6
+       JNE  DP2
+       LI   R1,>2000
+       MOVB R1,@VDPWD
+       DEC  R4
+       JNE  DP1
+       MOV  *R10+,R11
+       B    *R11
+HEXD   TEXT '0123456789ABCDEF'
+       .endif
 
 * LTOP so that LSEL is on the screen
 LSIGHT MOV  @LSEL,R0

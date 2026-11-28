@@ -877,7 +877,7 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "X")
             m.press("FCTN", "D")
             m.type("\r")
-            wait_pet(m, "GOT", 24, 600)
+            wait_pet(m, "1D 0D", 24, 600)                              # the whole line
             got = [t for t in pet_rows(m, 24) if t.startswith("GOT")]
             self.assertEqual(got[-1], "GOT 41 42 C3 14 91 11 1D 0D")
             hang_up(m, lambda m, s: wait_pet(m, s.lower(), 24))    # (the lower-case set)

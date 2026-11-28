@@ -3,6 +3,9 @@
 # FinalGROM99 / ti99-headless name ends in 8) from apeterm.a99:
 #   build.sh           APETERM8.bin    English
 #   build.sh it [out]  APETERMI8.bin   Italian (-D ITALIAN), or the file out
+#   build.sh debug     APEDBG8.bin     English, -D DEBUG: under the title of the
+#                      list PATBAS, COLM, PFONT and SPINIT calls, the sum of the
+#                      font kept and the first word of its A (for real hardware)
 # Needs xdt99's xas99.py: XDT99 = its folder (default: xas99.py on the PATH).
 set -e
 cd "$(dirname "$0")"
@@ -17,6 +20,9 @@ W=$(mktemp -d)
 if [ "$1" = it ]; then
     OUT=${2:-APETERMI8.bin}
     python3 "$XAS" -R -b -q -D ITALIAN -o "$W/r.bin" apeterm.a99
+elif [ "$1" = debug ]; then
+    OUT=${2:-APEDBG8.bin}
+    python3 "$XAS" -R -b -q -D DEBUG -o "$W/r.bin" apeterm.a99
 else
     OUT=APETERM8.bin
     python3 "$XAS" -R -b -q -o "$W/r.bin" -L apeterm.lst apeterm.a99
