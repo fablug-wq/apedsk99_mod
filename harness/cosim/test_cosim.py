@@ -140,6 +140,39 @@ class TestCosim(unittest.TestCase):
             img = f.read()
         self.assertIn(b"HI        ", img)                             # its FDR is on the SD card image
 
+    def test_arst(self):
+        """CALL ARST restarts the firmware: the co-simulation keeps going, the mappings
+        are back to the default"""
+        if os.environ.get("APEDSK_DSR", "APEDSK99.DSR") != "APEDSK99.DSR":
+            self.skipTest("CALL ARST is only in the standard DSR")
+        with th.Machine(disk="NONE", cards=[self.rig.card()]) as m:
+            m.menu(1)
+            m.wait_text("TI BASIC READY", 300)
+            m.type('CALL MDSK(2,"NETTEST")\rCALL ARST\r')
+            m.frames(60)
+            m.type("CALL SMAP\r")
+            m.frames(120)
+            self.assertIn("2=DISKS/_APEDSK2", text(m))
+            m.type('10 PRINT "AFTER ARST"\rSAVE DSK1.AR\rNEW\rOLD DSK1.AR\rLIST\r')
+            m.frames(60)
+            self.assertIn('10 PRINT "AFTER ARST"', text(m))
+
+    def test_printer_reopen(self):
+        """APEDSKPR: a second OPEN of PIO while the print file is open goes on with it
+        (4A DOS opens the printer again for every line); one file reaches the FTP server"""
+        shutil.copy(os.path.join(REPO, "SD", "APEDSKPR.DSR"), os.path.join(self.rig.sd, "APEDSK99.DSR"))
+        with th.Machine(disk="NONE", cards=[self.rig.card()]) as m:
+            m.menu(1)
+            m.wait_text("TI BASIC READY", 300)
+            self.assertEqual(bytes(m.card(0, op="ram", addr=0x4046, len=4)), b"v12p")
+            m.type('OPEN #1:"PIO"\rPRINT #1:"ONE"\rOPEN #2:"PIO"\rPRINT #2:"TWO"\rCLOSE #2\rCLOSE #1\r')
+            m.frames(120)
+            self.assertNotIn("ERROR", text(m))
+        sent = [f for f in os.listdir(self.rig.ftp) if f.startswith("PRINT")]
+        self.assertEqual(len(sent), 1)
+        with open(os.path.join(self.rig.ftp, sent[0]), "rb") as f:
+            self.assertEqual(f.read(), b"ONE\r\nTWO\r\n")
+
     def test_nettest(self):
         """NETTEST (Extended BASIC) against the fake BBS: connect, echo, other commands
         during the session, the BBS hanging up"""

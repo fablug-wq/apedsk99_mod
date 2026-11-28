@@ -308,7 +308,7 @@ void writeFATts( void ) {                                                       
 }
 
 //read FAT time/date data into array
-byte readFATts( void ) {                                                                              //read FAT MODIFY time/date
+void readFATts( void ) {                                                                              //read FAT MODIFY time/date
   dir_t DIR;
   if ( DSKx.dirEntry(&DIR) ) {                                                                        //only read FAT time/date if valid directory entry                 
     TimeDateNum[4] = (int)FAT_YEAR  (DIR.lastWriteDate);                                              //store FAT date and time in global array   

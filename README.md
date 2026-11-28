@@ -71,6 +71,7 @@ CLOSE #1
 - While printing, the output goes to `/PRINT.TXT` on the SD card.
 - On `CLOSE` the file is sent via FTP as `PRINT-YYMMDD-HHMM.TXT`, using the time from NTP. Without NTP it is named `PRINT.TXT`. The TI pauses for a few seconds during the transfer.
 - If the FTP server cannot be reached, `CLOSE` returns I/O error 6 and the file stays on the SD card. The next `OPEN` overwrites it.
+- An `OPEN` while the print file is still open (no `CLOSE` in between) goes on with the same file instead of starting a new one. 4A DOS works this way: it opens the printer again for every line and never closes it (with [4ADOS_APEDSK99](https://github.com/fablug-wq/4ADOS_APEDSK99), `PCLS` closes it and sends it). A program stopped before its `CLOSE` leaves the file open, so the next print is added to it.
 
 ### Options
 

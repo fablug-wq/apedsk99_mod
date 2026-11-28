@@ -39,7 +39,9 @@ static void reply(const std::vector<uint16_t> &list) {
 
 static void do_reset() {                             // like the watchdog: start again, keep the DSR choice
   setenv("APEDSK_RESET", "1", 1);
-  close(fin); close(fout);
+  char fds[32];                                      // keep the FIFOs open across exec: closing the reply
+  snprintf(fds, sizeof fds, "%d,%d", fin, fout);     // FIFO would give the TI side an EOF before the new
+  setenv("APEDSK_FDS", fds, 1);                      // process could open it again
   execv("/proc/self/exe", gargv);
   _exit(4);
 }
@@ -48,8 +50,8 @@ int main(int argc, char **argv) {
   if (argc < 3) { fprintf(stderr, "usage: firmware_server <cmd_fifo> <reply_fifo>\n"); return 1; }
   gargv = argv;
   setvbuf(stdout, nullptr, _IONBF, 0);
-  fin = open(argv[1], O_RDONLY);
-  fout = open(argv[2], O_WRONLY);
+  if (getenv("APEDSK_FDS")) sscanf(getenv("APEDSK_FDS"), "%d,%d", &fin, &fout);
+  else { fin = open(argv[1], O_RDONLY); fout = open(argv[2], O_WRONLY); }
   if (getenv("APEDSK_RESET")) DSRreset = DSRRESETMAGIC;
   reset_hook = do_reset;
   setup();
