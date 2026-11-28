@@ -25,10 +25,13 @@ SPINIT DECT R10
        INC  @DBGV+6
        MOV  @COLM,@DBGV+2
        .endif
-       LI   R0,PATTAB
-       MOV  @COLM,R1
+       LI   R0,PATTAB                 * where the font goes: text mode, F18A,
+       MOV  @COLM,R1                  * or the 32K in 40 x 27
        JEQ  SI1
        LI   R0,PAT80
+       CI   R1,4
+       JNE  SI1
+       LI   R0,FONT64
 SI1    MOV  R0,@PATBAS
        MOV  @TYPEM,R0
        DEC  R0
@@ -132,7 +135,7 @@ PFN8    MOV  R5,R0                     * R3: the 8 bytes
        A    @PATBAS,R0
        MOV  R3,R1
        LI   R2,8
-       BL   @VMBW
+       BL   @PFPUT
        LI   R2,BTMP                   * and in reverse, 128 codes on
        LI   R4,4
 PFN9    MOV  *R3+,R0
@@ -146,11 +149,21 @@ PFN9    MOV  *R3+,R0
        A    @PATBAS,R0
        LI   R1,BTMP
        LI   R2,8
-       BL   @VMBW
+       BL   @PFPUT
        INC  R5
        CI   R5,128
        JL   PFN1
        MOV  *R10+,R11
+       B    *R11
+
+* R2 bytes from R1 to the patterns at R0: the VDP, or the 32K in 40 x 27
+PFPUT  MOV  @COLM,R4
+       CI   R4,4
+       JEQ  PP1
+       B    @VMBW
+PP1    MOVB *R1+,*R0+
+       DEC  R2
+       JNE  PP1
        B    *R11
 
 ********************************************************************************

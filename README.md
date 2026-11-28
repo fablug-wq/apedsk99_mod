@@ -7,7 +7,7 @@ A modification of [APEDSK99](https://github.com/jambuur/APEDSK99) by Jochen Buur
 | Part | Status |
 |---|---|
 | Firmware commands >70–>73 (CONNECT, SEND, RECV, CLOSE) | done, tested in the PC harness and in the co-simulation; not yet tested on real hardware |
-| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 or 64 columns on the TMS9918 (64 in bitmap mode, Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) and Viewdata (Prestel, Italian characters as Televideo) in 40 columns, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services; tested on the emulated console with the real firmware and DSR; 1.0 tested on real hardware |
+| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27 or 64 × 24 on the TMS9918 (40 × 27 and 64 in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24 or 40 × 27 (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services; tested on the emulated console with the real firmware and DSR; 1.0 tested on real hardware |
 | DSRs | unchanged: the commands work with both `APEDSK99.DSR` and `APEDSKPR.DSR` |
 
 The firmware is compatible with the existing DSRs, and printing, `FGET`, `FPUT` and `TIME` keep working, also during a telnet session. It adds about 390 bytes of flash (about 440 left on the Uno). Details: [Network terminal commands](#network-terminal-commands-work-in-progress) below.
@@ -33,7 +33,7 @@ The branch keeps everything from `main`: a second DSR, **APEDSKPR**, that emulat
 | `docs/BBS-terminal.md` | design notes for the network terminal (firmware and terminal program) |
 | `docs/terminal-mockup.html` | the early mockups of the terminal screens |
 | `docs/screenshots/` | APEDSK TERMINAL in the emulator |
-| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `special.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
+| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `special.a99`, `bitmap6.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
 | `harness/cosim/` | co-simulation: the real firmware as the APEDSK99 card of an emulated TI |
 
 The first commit holds the original files unchanged, so a `git diff` against it shows exactly what was modified.

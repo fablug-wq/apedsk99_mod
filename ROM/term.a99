@@ -61,7 +61,10 @@ TI0A   MOV  @COLM,R0
        JEQ  TI64
        DEC  R0
        JEQ  TI80A
-       LI   R0,40                     * 40 columns with colours (F18A): PETSCII
+       DEC  R0
+       JEQ  TI3
+       B    @TI27
+TI3       LI   R0,40                     * 40 columns with colours (F18A): PETSCII
        MOV  R0,@COLS                  * 25 rows, Viewdata 24; the status row next
        MOV  R0,@ROWB
        LI   R0,24
@@ -132,10 +135,54 @@ TI2    MOV  @TYPEM,R0                 * PETSCII, Viewdata: the font, the colours
        JEQ  TI2A
        BL   @FAR2
        DATA SPINIT
+       BL   @FNT7B
        JMP  TI2B
 TI2A   BL   @MKATTR
 TI2B
        BL   @STATUS
+
+       JMP  TLOOP
+* 40 x 27 in bitmap mode (no F18A): ANSI 26 rows for the BBS (27 without the
+* status row), PETSCII 25 as on the C64; the status row after them
+TI27   LI   R0,40
+       MOV  R0,@COLS
+       MOV  R0,@ROWB
+       CLR  @FILLB
+       LI   R0,STP40
+       MOV  R0,@STP
+       LI   R0,25
+       MOV  R0,@ROWS
+       MOV  R0,@SROWN
+       MOV  @TYPEM,R0
+       JNE  T27A
+       LI   R0,27                     * ANSI: the menus' font, 7 rows tall
+       S    @SSTAT,R0
+       MOV  R0,@ROWS
+       LI   R0,26
+       MOV  R0,@SROWN
+       LI   R0,MANS27
+       MOV  R0,@SANSI
+       LI   R0,PATTAB
+       LI   R1,FONT64
+       LI   R2,2048
+       BL   @VMBR
+       BL   @FAR3
+       DATA FNT7
+T27A   BL   @BMINIT
+       BL   @FAR3
+       DATA B6INIT
+       B    @TI2
+* in 40 x 27 the PETSCII font just made (at FONT64) 7 rows tall
+FNT7B  MOV  @COLM,R0
+       CI   R0,4
+       JEQ  FB1
+       B    *R11
+FB1    DECT R10
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA FNT7
+       MOV  *R10+,R11
+       B    *R11
 
 TLOOP  BL   @KEY
        MOV  R0,R0
@@ -225,6 +272,8 @@ THANG  LI   R0,>7300
        MOV  @COLM,R0                  * F18A modes: the F18A back as it was
        CI   R0,2
        JL   TH9
+       CI   R0,4
+       JEQ  TH9
        BL   @F80OFF
 TH9    B    @GOBOOK
 
@@ -971,6 +1020,8 @@ BN1    MOV  R6,R0
 BN2    MOV  @COLM,R0
        DEC  R0
        JEQ  BN4
+       CI   R0,3
+       JEQ  BN4
        MOV  R5,R3
        MPY  @ROWB,R3
        A    R6,R4
@@ -999,7 +1050,16 @@ BN6    DECT R10
 BLROWS MOV  R2,R2
        JGT  BR1
        B    *R11
-BR1    MOV  R5,R3
+BR1    MOV  @COLM,R0                  * 40 x 27: bank 3
+       CI   R0,4
+       JNE  BR2
+       DECT R10
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA B6CLR
+       MOV  *R10+,R11
+       B    *R11
+BR2    MOV  R5,R3
        MPY  @ROWB,R3
        MOV  R4,R0
        MOV  R2,R3
@@ -1101,7 +1161,14 @@ LF     MOV  @ROW,R0
 * in 80 columns the colour bytes too
 SCROLL DECT R10
        MOV  R11,*R10
-       CLR  R6
+       MOV  @COLM,R0                  * 40 x 27: bank 3
+       CI   R0,4
+       JNE  SC0
+       BL   @FAR3
+       DATA B6SCRL
+       MOV  *R10+,R11
+       B    *R11
+SC0    CLR  R6
        BL   @SCRL1
        MOV  @COLM,R0
        CI   R0,2
@@ -1168,7 +1235,15 @@ PTA9   MOV  @COLM,R0
        JEQ  PT40
        DEC  R0
        JEQ  BPUT
-       MOV  R11,R7                    * F18A: the character and its colour
+       CI   R0,3
+       JNE  PT80
+       DECT R10                       * 40 x 27: bank 3
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA B6PUT
+       MOV  *R10+,R11
+       B    *R11
+PT80   MOV  R11,R7                    * F18A: the character and its colour
        MOV  R5,R3
        MPY  @ROWB,R3
        A    R6,R4
@@ -1311,6 +1386,8 @@ CURSHW MOV  @CURON,R0
        MOV  @COLM,R0
        DEC  R0
        JEQ  CS2
+       CI   R0,3
+       JEQ  CS4
        MOV  R5,R3
        MPY  @ROWB,R3
        A    R6,R4
@@ -1337,6 +1414,9 @@ CS1A   MOV  @CURAD,R0
        BL   @VSBW
        JMP  CS3
 CS2    BL   @BINV
+       JMP  CS3
+CS4    BL   @FAR3
+       DATA B6INV
 CS3    SETO @CURON
        MOV  *R10+,R11
 CU9    B    *R11
@@ -1346,12 +1426,22 @@ CUROFF MOV  @CURON,R0
        MOV  @COLM,R0
        DEC  R0
        JEQ  CO2
+       CI   R0,3
+       JEQ  CO4
        MOV  @CURAD,R0
        MOVB @CURCH,R1
        B    @VSBW
 CO2    MOV  @CURR,R5
        MOV  @CURC,R6
        B    @BINV
+CO4    MOV  @CURR,R5
+       MOV  @CURC,R6
+       DECT R10
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA B6INV
+       MOV  *R10+,R11
+       B    *R11
 
 * 64 columns: bitmap mode, patterns >0000 (6K), names >1800, colours >2000
 * (R3 = >9F: 2K shared by the three thirds, so the disk buffers at the top of
@@ -1538,6 +1628,8 @@ MANS40 TEXT 'ANSI 40x23'
 MANS64 TEXT 'ANSI 64x23'
        BYTE 0
 MANS80 TEXT 'ANSI 80x25'
+       BYTE 0
+MANS27 TEXT 'ANSI 40x26'
        BYTE 0
 MF9    TEXT 'F9 MENU'
        BYTE 0

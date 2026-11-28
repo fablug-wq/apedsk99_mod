@@ -154,6 +154,7 @@ BOOK   EQU  >B000                     * the BBS list: MAXN entries of ESIZE byte
 FONTSV EQU  >B800                     * PETSCII / Viewdata: the menus' font (2K)
 VDBUF  EQU  >C000                     * Viewdata: the page as received (960)
 VDDIRT EQU  >C3C0                     * Viewdata: a byte per row to draw again (24)
+SHADOW EQU  >C000                     * 40x27 bitmap: the code of each cell (1080)
 
 * --- an entry of the BBS list (strings end with 0)
 MAXN   EQU  25
@@ -220,13 +221,22 @@ BC1    MOV  *R0+,*R1+
        B    *R11
 
 * calls between banks: BL @FAR1 / DATA routine from bank 2 runs a routine of
-* bank 1 and comes back to bank 2; FAR2 the other way (R12 is lost)
+* bank 1 and comes back to bank 2; FAR2 the other way, FAR3 from bank 1 to
+* bank 3 and back (R12 is lost)
 FAR1   MOV  *R11+,R12
        DECT R10
        MOV  R11,*R10
        CLR  @>6002
        BL   *R12
        CLR  @>6004
+       MOV  *R10+,R11
+       B    *R11
+FAR3   MOV  *R11+,R12                 * bank 1 -> bank 3 -> bank 1
+       DECT R10
+       MOV  R11,*R10
+       CLR  @>6006
+       BL   *R12
+       CLR  @>6002
        MOV  *R10+,R11
        B    *R11
 FAR2   MOV  *R11+,R12
@@ -575,14 +585,14 @@ PERIOD TEXT '.'
        COPY "xm_en.a99"
        .endif
 
-* bank 2: the 64-column font, the transfers, PETSCII / Viewdata. Bank 3 is
-* left empty: on Fabrizio's FinalGROM 99 the code in bank 3 did not run.
+* bank 2: the 64-column font, the transfers, PETSCII / Viewdata; bank 3: the
+* 40 x 27 bitmap (bitmap6.a99)
        BANK 2
        COPY "font64.a99"
        COPY "xmodem.a99"
        COPY "special.a99"
 
        BANK 3
-       DATA 0
+       COPY "bitmap6.a99"
 
        END

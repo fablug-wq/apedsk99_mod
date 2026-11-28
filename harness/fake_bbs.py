@@ -12,6 +12,7 @@ Then it works in character mode, echoing what it receives. Lines:
            "GOT <hex bytes>" (CR, and LF if it follows), until the line ECHO
   COLORS -> inverse and colours (SGR 7 27 30-37 40-47 1 0), then COLORS DONE
   DEMO  -> a BBS main menu in ANSI colours and CP437 boxes (for screenshots)
+  LINES -> 40 numbered lines, then LINES DONE (the screen scrolls)
   XSEND / XSEND1K -> XMODEM: sends TEST.TFI (a TIFILES PROGRAM file of 600
            bytes, every byte value), in blocks of 128 / 1024
   XSENDTXT -> XMODEM: sends 300 bytes of text (not a TI file)
@@ -462,6 +463,8 @@ def handle(conn):
                               'COLORS DONE\r\n').encode())
             elif cmd == b'DEMO':
                 conn.sendall(demo_screen())
+            elif cmd == b'LINES':
+                conn.sendall(b''.join(b'LINE %02d\r\n' % i for i in range(40)) + b'LINES DONE\r\n')
             elif cmd in (b'VIEWDATA', b'VDDEMO'):
                 conn.sendall(PAGES[cmd]().replace(bytes([IAC]), bytes([IAC, IAC])))
             elif cmd in (b'XSEND', b'XSEND1K', b'XSENDTXT'):

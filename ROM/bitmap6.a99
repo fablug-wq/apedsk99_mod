@@ -1,0 +1,326 @@
+********************************************************************************
+* bitmap6.a99 - APEDSK TERMINAL, bank 3: 40 x 27 in bitmap mode, without the
+* F18A (ANSI 40x27, PETSCII 40x27)
+*
+* Cells of 6 x 7 pixels: 40 columns from pixel 8 (bytes 1-30 of each pixel
+* line, 240 pixels), 27 rows from pixel line 0 (189 lines, 3 left at the
+* bottom). The bitmap is that
+* of the 64 columns (BMINIT: patterns >0000, two colours). A pixel line y,
+* byte b is at (y / 8) * 256 + b * 8 + (y and 7); a cell spans one or two
+* bytes, read, masked and written back.
+*
+* The font is at FONT64 (>A000, free in this mode), 256 x 8 bytes, made 7 rows
+* tall by FNT7. SHADOW (>C000) keeps the code of each cell, for PETSCII's DEL
+* and INST. Bank 1 calls these routines through FAR3.
+********************************************************************************
+B6Y0   EQU  0                         * the first pixel line
+R2LB   EQU  WS+5                      * the low byte of R2
+
+* the font made 7 rows tall: a glyph that is blank on top and uses the bottom
+* row (descenders, lower blocks and lines) moves up one row, the others keep
+* rows 0-5 and row 6 takes row 7 too (vertical lines stay joined)
+FNT7   LI   R1,FONT64
+       LI   R2,256
+FN1    MOVB *R1,R0
+       JNE  FN3
+       MOVB @7(R1),R0
+       JEQ  FN3
+       LI   R3,7                      * up one row
+FN2    MOVB @1(R1),*R1+
+       DEC  R3
+       JNE  FN2
+       INC  R1
+       JMP  FN4
+FN3    MOVB @7(R1),R0
+       SOCB R0,@6(R1)
+       AI   R1,8
+FN4    DEC  R2
+       JNE  FN1
+       B    *R11
+
+* a blank shadow
+B6INIT LI   R0,SHADOW
+       LI   R1,>2020
+       LI   R2,540
+BI6    MOV  R1,*R0+
+       DEC  R2
+       JNE  BI6
+       B    *R11
+
+* the character R1 (low byte) at row R5, column R6, inverse if INVM; keeps R5,
+* R6
+B6PUT  DECT R10
+       MOV  R11,*R10
+       MOV  R5,R3                     * the shadow
+       LI   R0,40
+       MPY  R0,R3
+       A    R6,R4
+       MOV  R1,R0
+       SWPB R0
+       MOVB R0,@SHADOW(R4)
+       MOV  R1,R3                     * the glyph
+       ANDI R3,>00FF
+       SLA  R3,3
+       AI   R3,FONT64
+       CLR  R12
+       MOV  @INVM,R0
+       JEQ  BP61
+       LI   R12,>FC00
+BP61   BL   @B6XY
+       LI   R14,7
+BP62   MOVB *R3+,R4                   * a line: the glyph's bits, the mask
+       ANDI R4,>FC00
+       XOR  R12,R4
+       LI   R15,>FC00
+       MOV  R13,R0
+       JEQ  BP63
+       SRL  R4,0
+       SRL  R15,0
+BP63   MOVB @R2LB,@VDPWA              * the first byte: read, change, write
+       MOVB R2,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB @VDPRD,R0
+       SZCB R15,R0
+       SOCB R4,R0
+       MOVB @R2LB,@VDPWA
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       MOV  R15,R0                    * a second byte?
+       ANDI R0,>00FF
+       JEQ  BP64
+       AI   R2,8
+       MOVB @R2LB,@VDPWA
+       MOVB R2,@VDPWA
+       AI   R1,8
+       SWPB R4
+       SWPB R15
+       MOVB @VDPRD,R0
+       SZCB R15,R0
+       SOCB R4,R0
+       MOVB @R2LB,@VDPWA
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       AI   R2,-8
+BP64   BL   @B6NEXT
+       DEC  R14
+       JNE  BP62
+       MOV  *R10+,R11
+       B    *R11
+
+* the cell R5, R6 inverted (the cursor); keeps R5, R6
+B6INV  DECT R10
+       MOV  R11,*R10
+       BL   @B6XY
+       LI   R14,7
+BV1    LI   R4,>FC00                  * all the bits of the cell flip
+       MOV  R13,R0
+       JEQ  BV2
+       SRL  R4,0
+BV2    MOVB @R2LB,@VDPWA
+       MOVB R2,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB @VDPRD,R0
+       XOR  R4,R0
+       MOVB @R2LB,@VDPWA
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       MOV  R4,R0
+       ANDI R0,>00FF
+       JEQ  BV3
+       AI   R2,8
+       MOVB @R2LB,@VDPWA
+       MOVB R2,@VDPWA
+       AI   R1,8
+       SWPB R4
+       MOVB @VDPRD,R0
+       XOR  R4,R0
+       MOVB @R2LB,@VDPWA
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       AI   R2,-8
+BV3    BL   @B6NEXT
+       DEC  R14
+       JNE  BV1
+       MOV  *R10+,R11
+       B    *R11
+
+* the address R2 of the next pixel line (R7 the line)
+B6NEXT INC  R7
+       INC  R2
+       MOV  R7,R0
+       ANDI R0,7
+       JNE  BN61
+       AI   R2,256-8
+BN61   B    *R11
+
+* R5 row, R6 column -> R7 the cell's first pixel line, R9 its first byte
+* (* 8), R13 the shift in that byte (0, 2, 4, 6), R2 the line's address
+B6XY   MOV  R5,R7                     * line = 1 + 7 * row
+       SLA  R7,3
+       S    R5,R7
+       AI   R7,B6Y0
+       MOV  R6,R9                     * pixel = 8 + 6 * column
+       SLA  R9,1
+       A    R6,R9
+       SLA  R9,1
+       AI   R9,8
+       MOV  R9,R13
+       ANDI R13,7
+       ANDI R9,>00F8
+       MOV  R7,R2                     * R2: the address of the line
+       ANDI R2,>00F8
+       SLA  R2,5
+       A    R9,R2
+       MOV  R7,R0
+       ANDI R0,7
+       A    R0,R2
+       B    *R11
+
+* R2 rows from row R5: blank (the pixels and the shadow)
+B6CLR  DECT R10
+       MOV  R11,*R10
+       MOV  R2,R14
+       JEQ  BC69
+       MOV  R5,R3                     * the shadow
+       LI   R0,40
+       MPY  R0,R3
+       AI   R4,SHADOW
+       MOV  R2,R3                     * R2 * 40 characters
+       SLA  R3,3
+       MOV  R3,R0
+       SLA  R0,2
+       A    R0,R3
+       LI   R0,>2000
+BC61   MOVB R0,*R4+
+       DEC  R3
+       JNE  BC61
+       MOV  R5,R7                     * the pixel lines: R14 * 7 of them
+       SLA  R7,3
+       S    R5,R7
+       AI   R7,B6Y0
+       MOV  R14,R3
+       SLA  R14,3
+       S    R3,R14
+BC62   MOV  R7,R2                     * a line: bytes 1-30 to 0
+       ANDI R2,>00F8
+       SLA  R2,5
+       MOV  R7,R0
+       ANDI R0,7
+       A    R0,R2
+       AI   R2,8
+       LI   R3,30
+       CLR  R0
+BC63   MOVB @R2LB,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       AI   R2,8
+       DEC  R3
+       JNE  BC63
+       INC  R7
+       DEC  R14
+       JNE  BC62
+BC69   MOV  *R10+,R11
+       B    *R11
+
+* the BBS rows (0 to ROWS - 1) one row up, the last one blank. For each byte
+* column its 192 lines go to SCRBUF (24 blocks of 8 bytes); written back from
+* SCRBUF + 7, each line gets the one 7 below. Before that the lines after the
+* BBS rows (the status row) move 7 on, and the 7 before them become blank.
+B6SCRL DECT R10
+       MOV  R11,*R10
+       LI   R1,SHADOW                 * the shadow
+       MOV  @ROWS,R2
+       DEC  R2
+       LI   R3,40
+       MPY  R3,R2
+       MOV  R3,R3
+       JEQ  BS62
+BS61   MOVB @40(R1),*R1+
+       DEC  R3
+       JNE  BS61
+BS62   MOV  @ROWS,R14                 * R14 = the first line after the BBS rows
+       MOV  R14,R0
+       SLA  R14,3
+       S    R0,R14
+       LI   R9,8                      * the byte column (* 8)
+BS63   MOV  R9,R2                     * 24 blocks of 8 bytes to SCRBUF
+       LI   R1,SCRBUF
+       LI   R3,24
+       LI   R4,VDPRD
+BS64   MOVB @R2LB,@VDPWA
+       MOVB R2,@VDPWA
+       AI   R2,256
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       MOVB *R4,*R1+
+       DEC  R3
+       JNE  BS64
+       LI   R1,SCRBUF+192             * lines R14-191 to R14+7 on (backwards)
+       LI   R0,192
+       S    R14,R0
+       JEQ  BS66
+BS65   DEC  R1
+       MOVB *R1,@7(R1)
+       DEC  R0
+       JNE  BS65
+BS66   MOV  R14,R1                    * then 7 blank lines at R14
+       AI   R1,SCRBUF
+       CLR  R0
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       MOV  R9,R2                     * the 24 blocks back from SCRBUF + 7
+       LI   R1,SCRBUF+7
+       LI   R3,24
+       LI   R4,VDPWD
+BS68   MOVB @R2LB,@VDPWA
+       MOV  R2,R0
+       ORI  R0,>4000
+       MOVB R0,@VDPWA
+       AI   R2,256
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       MOVB *R1+,*R4
+       DEC  R3
+       JNE  BS68
+       AI   R9,8
+       CI   R9,31*8
+       JL   BS63
+       MOV  *R10+,R11
+       B    *R11
+
+* row R5 drawn again from the shadow (PETSCII DEL and INST)
+B6ROW  DECT R10
+       MOV  R11,*R10
+       CLR  R6
+BW61   MOV  R5,R3
+       LI   R0,40
+       MPY  R0,R3
+       A    R6,R4
+       CLR  R1
+       MOVB @SHADOW(R4),R1
+       SWPB R1
+       BL   @B6PUT
+       INC  R6
+       CI   R6,40
+       JL   BW61
+       MOV  *R10+,R11
+       B    *R11

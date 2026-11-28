@@ -96,6 +96,7 @@ PSET   DECT R10
        MOV  R11,*R10
        BL   @FAR2
        DATA PFONT
+       BL   @FNT7B
        MOV  *R10+,R11
        B    *R11
 
@@ -111,6 +112,9 @@ PINS   MOV  @COL,R6
        SETO R7
 QSH    DECT R10
        MOV  R11,*R10
+       MOV  @COLM,R0                  * 40 x 27: the shadow row, drawn again
+       CI   R0,4
+       JEQ  QSHB
        CLR  R9                        * the names, then the colours
 QSH1   MOV  @ROW,R3
        MPY  @ROWB,R3
@@ -152,6 +156,37 @@ QSH7   MOV  R4,R0
        LI   R9,ATR80
        JMP  QSH1
 QSH9   MOV  *R10+,R11
+       B    *R11
+QSHB   MOV  @ROW,R3
+       LI   R0,40
+       MPY  R0,R3
+       AI   R4,SHADOW
+       MOV  R4,R1
+       AI   R1,39
+       MOV  R7,R7
+       JNE  QSB3
+       MOV  R4,R1                     * to the left
+       A    R6,R1
+       LI   R2,39
+       S    R6,R2
+       JEQ  QSB2
+QSB1   MOVB @1(R1),*R1+
+       DEC  R2
+       JNE  QSB1
+       JMP  QSB2
+QSB3   LI   R2,39                     * to the right
+       S    R6,R2
+       JEQ  QSB2
+QSB4   DEC  R1
+       MOVB *R1,@1(R1)
+       DEC  R2
+       JNE  QSB4
+QSB2   LI   R0,>2000
+       MOVB R0,*R1
+       MOV  @ROW,R5
+       BL   @FAR3
+       DATA B6ROW
+       MOV  *R10+,R11
        B    *R11
 * the place R1 left free: a space, or the colour being written
 PSHF   LI   R0,>2000

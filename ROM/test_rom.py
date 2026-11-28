@@ -205,6 +205,52 @@ def wait_vd(m, text, n=24, max_frames=900, step=10):
     raise AssertionError("%r not on the Viewdata screen: %s" % (text, [r for r in vd_rows(m, n) if r]))
 
 
+def rows27(m, n=27, pet=False):
+    """40 x 27 in bitmap mode: each 6 x 7 cell (from pixel 8, line 0) matched
+    against the font at FONT64 (>A000); ANSI: as text (inverse: the same letter),
+    PETSCII: screen codes through pet_char; ? for what is not in the font"""
+    bm = m.vram(0, 0x1800)
+    font = m.ram(0xA000, 2048)
+    def cell(code_or_bytes):
+        return tuple(b & 0xFC for b in code_or_bytes[:7])
+    glyphs = {}
+    for code in list(range(32, 127)) + list(range(0, 32)) + list(range(127, 256)):
+        glyphs.setdefault(cell(font[code * 8:code * 8 + 8]), code)
+    out = []
+    for r in range(n):
+        line = ""
+        for c in range(40):
+            x = 8 + 6 * c
+            bits = []
+            for i in range(7):
+                y = 7 * r + i
+                a = (y >> 3) * 256 + (x >> 3) * 8 + (y & 7)
+                w = (bm[a] << 8) | (bm[a + 8] if a + 8 < len(bm) else 0)
+                bits.append(((w << (x & 7)) >> 8) & 0xFC)
+            g = tuple(bits)
+            code = glyphs.get(g)
+            if code is None:
+                code = glyphs.get(tuple(b ^ 0xFC for b in g))
+                if code is not None and pet:
+                    code |= 0x80
+            if code is None:
+                line += "?"
+            elif pet:
+                line += pet_char(code)
+            else:
+                line += chr(code) if 32 <= code < 127 else "\u00b7"
+        out.append(line.rstrip())
+    return out
+
+
+def wait27(m, text, n=27, pet=False, max_frames=1800, step=20):
+    for _ in range(max_frames // step):
+        if any(text in r for r in rows27(m, n, pet)):
+            return
+        m.frames(step)
+    raise AssertionError("%r not on the 40x27 screen: %s" % (text, [r for r in rows27(m, n, pet) if r]))
+
+
 def put_list(rig, lines):
     """a DIS/VAR 80 file APENET with these lines on DSK1 (xdm99)"""
     xdm = os.path.join(os.environ.get("XDT99", ""), "xdm99.py")
@@ -276,7 +322,7 @@ class TestRom(unittest.TestCase):
             r = rows(m)
             self.assertIn(">Name ..... ", r[5])
             self.assertIn("Type ..... < ANSI >", r[8])
-            self.assertIn("Columns .. < 40 >", r[9])
+            self.assertIn("Screen ... < 40x24 >", r[9])
             self.assertIn("Echo ..... < AUTO >", r[10])
             self.assertIn("Enter .... < CR >", r[11])
             self.assertIn("Protocol . < TELNET >", r[12])
@@ -300,19 +346,33 @@ class TestRom(unittest.TestCase):
             self.assertIn("< ANSI >", rows(m)[8])
             m.press("FCTN", "X")
             m.press("FCTN", "D")
-            self.assertIn("< 64 >", rows(m)[9])
+            self.assertIn("< 64x24 >", rows(m)[9])
             m.press("FCTN", "D")                                       # no 80 without the F18A
-            self.assertIn("< 40 >", rows(m)[9])
+            self.assertIn("< 40x27 >", rows(m)[9])
+            m.press("FCTN", "D")
+            self.assertIn("< 40x24 >", rows(m)[9])
             m.press("FCTN", "D")
             m.press("FCTN", "E")
-            m.press("FCTN", "D")                                       # PETSCII: 40, RAW
+            m.press("FCTN", "D")                                       # PETSCII: 40x24, RAW, echo NO
             r = rows(m)
             self.assertIn("< PETSCII >", r[8])
-            self.assertIn("< 40 >", r[9])
+            self.assertIn("< 40x24 >", r[9])
+            self.assertIn("< NO >", r[10])
             self.assertIn("< RAW >", r[12])
             m.press("FCTN", "X")
-            m.press("FCTN", "D")                                       # fixed at 40
-            self.assertIn("< 40 >", rows(m)[9])
+            m.press("FCTN", "D")                                       # PETSCII: 40x27, no 64
+            self.assertIn("< 40x27 >", rows(m)[9])
+            m.press("FCTN", "D")
+            self.assertIn("< 40x24 >", rows(m)[9])
+            m.press("FCTN", "S")
+            m.press("FCTN", "E")
+            m.press("FCTN", "D")                                       # Viewdata: 40x24, fixed
+            r = rows(m)
+            self.assertIn("< VIEWDATA >", r[8])
+            self.assertIn("< 40x24 >", r[9])
+            m.press("FCTN", "X")
+            m.press("FCTN", "D")
+            self.assertIn("< 40x24 >", rows(m)[9])
             for _ in range(8):                                         # down to the buttons
                 m.press("FCTN", "X")
             self.assertEqual(rows(m)[13][1], " ")                      # no field chosen
@@ -590,7 +650,7 @@ class TestRom(unittest.TestCase):
             r = rows(m)
             self.assertIn("Host ..... bbs10.example.net", r[6])
             self.assertIn("< PETSCII >", r[8])
-            self.assertIn("< 40 >", r[9])                              # PETSCII: 40
+            self.assertIn("< 40x24 >", r[9])                           # PETSCII: no 80
             self.assertIn("< NO >", r[10])
             self.assertIn("< CR LF >", r[11])
             self.assertIn("< RAW >", r[12])
@@ -881,6 +941,75 @@ class TestRom(unittest.TestCase):
             got = [t for t in pet_rows(m, 24) if t.startswith("GOT")]
             self.assertEqual(got[-1], "GOT 41 42 C3 14 91 11 1D 0D")
             hang_up(m, lambda m, s: wait_pet(m, s.lower(), 24))    # (the lower-case set)
+
+    def test_ansi_40x27(self):
+        """ANSI 40x27 without the F18A: bitmap mode, cells of 6 x 7, 26 rows for the
+        BBS and the status row; the ANSI page, inverse, scrolling; text mode after"""
+        with self.machine() as m:
+            popup(m, name="Bitmap", choices={F_COLS: 2})               # 64x24, (80), 40x27
+            m.type("\rS")
+            wait_for(m, "In the list.")
+            self.save_file(m)
+            self.assertIn(b"Bitmap|" + HOST.encode() + b"|TA C40x27 E0 N0 P0 S0", disk1(self.rig))
+            self.load_file(m)                                          # read back
+            m.type("\r")
+            wait_for(m, "CONNECTION")
+            self.assertIn("Screen ... < 40x27 >", rows(m)[9])
+            m.type("\r\r")
+            wait27(m, "READY")
+            v = m.vregs()
+            self.assertEqual((v[0] & 2, v[1] & 0x18), (2, 0))          # bitmap
+            r = rows27(m)
+            self.assertEqual(r[0], "FAKE BBS")
+            self.assertEqual(r[3], "NAWS 40x26")
+            self.assertIn("ANSI 40x26", r[26])
+            self.assertIn("F9 MENU", r[26])
+            m.type("ANSI\r")
+            wait27(m, "ANSI DONE")
+            r = rows27(m)
+            self.assertEqual(r[0], "ANSI TEST")
+            self.assertEqual(r[4][9:11], "XX")
+            self.assertEqual(r[9], "LINEA")
+            self.assertEqual(r[13][:11], "CPR ^[12;3R")
+            self.assertEqual(r[19][19], "Z")
+            self.assertEqual(r[13][11], "U")
+            m.type("LINES\r")                                         # 41 lines: it scrolls
+            wait27(m, "LINES DONE", max_frames=3600)
+            m.frames(60)                                               # the last scroll
+            r = rows27(m)
+            self.assertEqual(r[24], "LINES DONE")
+            self.assertEqual(r[23], "LINE 39")
+            self.assertEqual(r[0], "LINE 16")
+            self.assertIn("ANSI 40x26", r[26])                         # the status row stayed
+            hang_up(m, wait27)
+            self.assertEqual(m.vregs()[1] & 0x18, 0x10)                # text mode again
+
+    def test_petscii_40x27(self):
+        """PETSCII 40x27 without the F18A: the 25 rows of the C64 in bitmap mode, the
+        status row below; DEL and INST through the shadow; scrolling"""
+        with self.machine() as m:
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1, F_COLS: 1})
+            wait27(m, "RAW READY", pet=True)
+            r = rows27(m, pet=True)
+            self.assertIn("127.0.0.1:2325 PETSCII", r[25])
+            m.type("PETSCII\r")
+            wait27(m, "PETSCII DONE", pet=True)
+            r = rows27(m, pet=True)
+            self.assertEqual(r[0], "PETSCII TEST")
+            self.assertEqual(r[2][:4], "REVN")                         # REV in reverse
+            self.assertEqual(r[4], "ABCDFGH")                          # DEL
+            self.assertEqual(r[5][:3], "XZY")                          # INST
+            self.assertEqual(r[6][5], "*")
+            m.type("PETBIG\r")
+            wait27(m, "BIG DONE", pet=True, max_frames=3600)
+            m.frames(30)
+            r = rows27(m, pet=True)
+            self.assertEqual(r[23], "BIG DONE")                        # 25 rows: 0-24
+            self.assertEqual(r[22], "LINE 29")
+            self.assertEqual(r[0], "LINE 07")
+            self.assertIn("F9 MENU", r[25])
+            hang_up(m, lambda m, s: wait27(m, s, pet=True))
+            self.assertEqual(m.vregs()[1] & 0x18, 0x10)
 
     def test_petscii_f18a(self):
         """PETSCII with the F18A: 40 x 25, 16 colours (the C64's palette), the status row
