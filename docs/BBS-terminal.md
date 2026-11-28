@@ -3,7 +3,7 @@
 Status, 28 November 2026:
 
 - **firmware:** done, tested in the PC harness and in the co-simulation (below);
-- **APEDSK TERMINAL 1.1**, the terminal cartridge (`ROM/`): written in assembly; a list of up to 25 BBSes, each with its own settings in a popup; ANSI in 40 × 24 (text), 40 × 27 or 64 × 24 (bitmap) on the TMS9918, 80 × 25 with colours on the F18A; PETSCII (Commodore 64) in 40 × 24 or 40 × 27 (the C64's 25 rows), Viewdata (Prestel) in 40 × 24, both with colours on the F18A; telnet or raw TCP; XMODEM download and upload; tested on the emulated console against the real firmware and DSR;
+- **APEDSK TERMINAL 1.1**, the terminal cartridge (`ROM/`): written in assembly; a list of up to 25 BBSes, each with its own settings in a popup; ANSI in 40 × 24 (text), 40 × 27 two-colour, 40 × 25 in colour or 64 × 24 (bitmap) on the TMS9918, 80 × 25 with colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 two-colour or 40 × 25 in colour, Viewdata (Prestel) in 40 × 24, both with full colours on the F18A; telnet or raw TCP; XMODEM download and upload; tested on the emulated console against the real firmware and DSR;
 - **real hardware:** 1.0 tested by Fabrizio on his machine (W5100 shield): "everything seems to work, the terminal answers well"; 1.1 not tested yet.
 
 Screenshots from the emulator: `docs/screenshots/`. The early mockups: `docs/terminal-mockup.html` (open it in a browser).
@@ -56,7 +56,7 @@ Sources:
 - `ROM/menu.a99`, bank 0: the BBS list, the connection popup, the options, LOAD / SAVE, the firmware check and the F18A check;
 - `ROM/term.a99` and `ROM/pet.a99`, bank 1: telnet, ANSI, PETSCII, the screen;
 - bank 2: the 64-column font, copied to the 32K (>A000) when a 64-column session starts; `ROM/xmodem.a99` and `ROM/special.a99`: XMODEM; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
-- `ROM/bitmap6.a99`, bank 3: 40 × 27 in bitmap mode (cells of 6 × 7). XMODEM, PETSCII and Viewdata were in bank 3 in the first 1.1; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below.
+- `ROM/bitmap6.a99`, bank 3: 40 × 27 and 40 × 25 COL in bitmap mode (cells of 6 × 7). XMODEM, PETSCII and Viewdata were in bank 3 in the first 1.1; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below.
 - texts in `ROM/text_*.a99` (menus) and `ROM/term_*.a99`, `ROM/xm_*.a99` (session, transfers: bank 1, which shows them);
 - generated: `font.a99` (`font.py`, 40/80 columns), `font64.a99` (`font64.py`), `inv0.a99` and `inv1.a99` (`inverse.py`), `special_font.a99` (`special.py`: the PETSCII graphics and a few Viewdata signs).
 
@@ -104,7 +104,7 @@ It needs the 32K memory expansion and the firmware of this branch, and works wit
 - Name (15 characters), Host (25: no spaces, no `:`), Port (5 digits; empty: 23): letters write, FCTN-S deletes.
 - The fields `< … >`: FCTN-S and FCTN-D (or the space bar) change the value.
   - Type: ANSI, PETSCII, VIEWDATA. Choosing it also sets the protocol: RAW for PETSCII (in telnet the byte >FF, the C64's pi, would be IAC), TELNET for the others; it can be changed after.
-  - Screen: 40x24 (text mode, the fastest), 40x27 and 64x24 (bitmap mode, without the F18A), 80x25 (only with an F18A). ANSI can use all of them; PETSCII 40x24 or 40x27; Viewdata 40x24. With an F18A PETSCII and Viewdata always use its 40 columns in colour (25 and 24 rows), whatever the field says.
+  - Screen: 40x24 (text mode, the fastest), 40x27 BW, 40x25 COL and 64x24 (bitmap mode, without the F18A), 80x25 (only with an F18A). ANSI can use all of them; PETSCII 40x24, 40x27 BW or 40x25 COL; Viewdata 40x24. With an F18A PETSCII and Viewdata always use its 40 columns in colour (25 and 24 rows), whatever the field says.
   - Echo: AUTO (local echo while the server has not said WILL ECHO: off with BBSes, on with plain services and raw TCP), YES, NO.
   - Enter (ANSI): CR, or CR LF (what POP3, SMTP and most line-based services want).
   - Protocol: TELNET, or RAW (plain TCP: no negotiation, every byte is data).
@@ -146,7 +146,7 @@ The third field holds the settings, a letter and a value each, separated by spac
 | Letter | Setting | Values |
 |---|---|---|
 | T | type | A ANSI, P PETSCII, V Viewdata |
-| C | screen | 40 (40x24), 64, 80, 40x27 |
+| C | screen | 40 (40x24), 64, 80, 40x27 (BW), 40x25 (COL) |
 | E | echo | 0 AUTO, 1 YES, 2 NO |
 | N | Enter | 0 CR, 1 CR LF |
 | P | protocol | 0 telnet, 1 raw |
@@ -180,6 +180,7 @@ As implemented in `TNBYTE` (the `Telnet` struct in `harness/test_terminal.cpp` i
 
 - **40 columns**: TMS9918 text mode. Characters 32–95 come from the console GROM (>06B4), 96–255 from the ROM: true lower case, CP437 accented letters, box drawing (single, double, mixed), blocks, shades, some symbols. The GROM's 7 rows go into rows 0–6 of the pattern (not 1–7, as the console does), so capitals, digits and lower case share one baseline (row 6) and the descenders of g, p, q, y use row 7; the accented capitals are drawn on the same baseline with the accent on row 0.
 - **40 × 27** (ANSI, PETSCII; `ROM/bitmap6.a99`, bank 3): the bitmap of the 64 columns, with cells of 6 × 7 pixels: 40 columns from pixel 8 (bytes 1–30 of each line), 27 rows from line 0 (189 of the 192 lines). ANSI gets 26 rows (NAWS 40×26) and the status row, PETSCII the 25 rows of the C64 and the status row. The font is the menus' (ANSI) or the PETSCII one, kept in the 32K at >A000 and made 7 rows tall (`FNT7`): a glyph blank on top that uses the bottom row (g, p, q, y, lower blocks and lines) moves up one row, the others keep rows 0–5 and row 6 takes row 7 too, so vertical lines stay joined. A cell spans one or two bytes of a line, read, masked and written back. A shadow of the codes (>C000) serves PETSCII's DEL and INST. Scrolling moves the pixels 7 lines up: for each of the 30 byte columns its 192 lines go to CPU RAM (24 blocks of 8) and back from 7 lines on. Two colours.
+- **40 × 25 COL** (ANSI, PETSCII): the same cells with colours. The TMS9918 bitmap has a colour byte (foreground, background) for each line of 8 pixels, so every character writes the colour bytes of the lines it touches; a 6-pixel cell shares its bytes with its neighbours, and where two colours meet in a byte the last one written wins (a few pixels of colour clash, as on the ZX Spectrum). PETSCII: the 16 colours of the C64 on black, mapped to the 15 of the TMS9918 (`C64TI`); ANSI: the 16 SGR colours, foreground and background (`ANSITI`; with the ANSI colours option off, the palette). 25 rows for the BBS and the status row (26 × 7 = 182 lines). The full colour table takes 6K: here colours are at >0000 and patterns at >2000 (R3 >7F, R4 >07), so that the only lines reaching the disk buffers at >37D8 (lines 184–191, right side) are pixels that are never written, and their colour bytes make them black. Scrolling moves the colours too (23 blocks, lines 0–183). For the same reason the PAB and the transfer buffers are at >1B80–>1E7F, free in every mode (they were at >3200).
 - **64 columns**: TMS9918 bitmap mode (graphics II), 4×8-pixel cells, two per 8×8 pattern, on the plain VDP. Font: [Tasword 3](https://damieng.com/typography/zx-origins/tasword/) by Damien Guard, licensed CC BY-SA 3.0, from its ZX Spectrum 64-column original; accented letters, `` ` ``, `^` and box drawing added in `ROM/font64.py`. The colour table is 2K shared by the three thirds of the screen (R3 = >9F), so the disk buffers at the top of VDP RAM stay untouched. Two colours. Writing a character is a read-modify-write of 8 bytes, so this mode is slower (see Speed).
 - **80 columns (F18A)**: the F18A's 80-column text mode, unlocked, with 30 rows (R49 >40): 25 for the BBS (NAWS 80×25, as the PC screens ANSI art is drawn for), the status row, 4 blank. A colour byte for each position (R50 >02, foreground in the high nibble): names at >0000, patterns at >2000 (the 40-column font, copied), colours at >2800. With ANSI colours the F18A palette gets the 16 colours of the PC (the 9918 palette is put back when the session ends, and the F18A's registers are reset, which also locks it again); without them the two colours of the palette option. The F18A is detected at start: unlocked, status register 1 = >E0, then its registers reset; on a 9918 those writes land in registers that the menus set again. A write to VR57 while the F18A is unlocked locks it, so every unlock starts with VR50 >80 (unlocked: registers reset and locked; locked: ignored), then >1C twice: this way it works whatever state a previous program or a soft reset left.
 - **Inverse (SGR 7, 27)**: in 80 columns the two colours of the position are swapped. In 64 columns the cell is inverted. In 40 columns every code 32–255 already has a glyph, so inverse uses the 49 codes never drawn (0–31, 127 and the empty places of the font): the space, the capitals, the digits and `. , : ; - ! ? / ( ) ' >`. A lower-case letter in inverse shows as its capital in inverse, as on the terminals of the time; other characters show as they are (`ROM/inverse.py`).
@@ -234,7 +235,7 @@ Measured in the emulator: about 46,000 CPU cycles for a packet of 31 bytes in 40
 
 In 64 columns: about 125,000 cycles for a packet of 31 bytes (about 4,000 a byte), so about 750 bytes a second; a scroll copies 23 × 256 bytes through CPU RAM and adds about 390,000 cycles (0.13 s).
 
-In 40 × 27 (bitmap, emulator): about 290 characters a second; a scroll about 0.3 s (the 30 byte columns of 192 lines, 11,500 bytes, read and written back).
+In 40 × 27 (bitmap, emulator): about 290 characters a second; a scroll about 0.3 s (the 30 byte columns of 192 lines, 11,500 bytes, read and written back). 40 × 25 COL writes the colour bytes too and scrolls both tables: a little slower.
 
 In 80 columns (F18A): about 55,000 cycles for a packet of 31 bytes (each character writes its colour byte too: about 1,800 a byte, 1.7 KB a second); a scroll copies 24 rows of names and of colours, up to about 320,000 cycles (0.1 s).
 
@@ -243,7 +244,7 @@ XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in abo
 ## Testing
 
 - `harness/cosim/`: **co-simulation**. The real sketch runs as a process (`firmware_server`) and is the firmware of an APEDSK99 card in an emulated TI-99/4A ([ti99-headless](https://github.com/fablug-wq/ti99-headless) 0.2.0 or later: js99er with the real console ROM and GROM). Every word the TI writes into >4000–>5FFF runs `loop()` once, as the GAL signals on the hardware (A15 = 0: once per word), and the TI waits meanwhile. So the real DSR (disks, CALLs) and the terminal commands run as on the machine, with the SD card and FTP server as folders and the network through the host. `test_cosim.py`: TI BASIC SAVE/OLD; `NETTEST` in Extended BASIC against the fake BBS (the Extended BASIC cartridge: `XB_CART`, or the one ti99-headless carries from 0.2.3, `cartridge("extended_basic")`). Last run on ti99-headless 0.2.3.
-- `ROM/test_rom.py`: APEDSK TERMINAL in the co-simulation, 25 tests:
+- `ROM/test_rom.py`: APEDSK TERMINAL in the co-simulation, 26 tests:
   - the list screen, the baseline of capitals, digits, lower case and accented capitals;
   - the popup: the fields (no `|`, no space or `:` in the host, digits in the port), the choices (no 80 columns without F18A, PETSCII → 40 and RAW), the buttons in inverse, no ERASE for a new BBS, FCTN-9, ENTER → CONNECT, no host;
   - a session: negotiation, ANSI and CP437 on screen, the ANSI test page with `ESC[6n`, the codes the keys send, FCTN-9 H;
@@ -254,6 +255,7 @@ XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in abo
   - the options: palette, status row → NAWS 40×24, no QUIT there, not saved;
   - inverse in 40 columns (the codes and their patterns);
   - 64 columns: bitmap registers, NAWS 64×23, the ANSI page read back from the bitmap, inverse, scrolling, back to text mode;
+  - 40 × 25 COL: the registers (colours >0000, patterns >2000), PETSCII colours and scrolling, ANSI SGR colours, the entry saved with `C40x25`, the VDP memory from >37D8 (the disk buffers) unchanged by the sessions;
   - 40 × 27: ANSI (the entry saved with `C40x27` and read back, NAWS 40×26, the ANSI page read back from the 6 × 7 cells, 41 lines scrolling under an intact status row, text mode after) and PETSCII (25 rows, DEL and INST, scrolling, the status row on row 25);
   - 80 columns with the F18A: registers, NAWS 80×25, the colour byte of each position (ANSI colours, bold, background, inverse), the ANSI page, scrolling, back to 40 columns; then two colours;
   - XMODEM: TIFILES download in blocks of 128 and 1K (the second time replacing the file), upload back, byte for byte the same; a plain file to DIS/FIX 128 and back; a file not there; a bad name; then over raw TCP (>FF not doubled);

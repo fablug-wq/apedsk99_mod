@@ -206,10 +206,11 @@ def wait_vd(m, text, n=24, max_frames=900, step=10):
 
 
 def rows27(m, n=27, pet=False):
-    """40 x 27 in bitmap mode: each 6 x 7 cell (from pixel 8, line 0) matched
+    """40 x 27 / 40 x 25 COL in bitmap mode: each 6 x 7 cell (from pixel 8, line 0) matched
     against the font at FONT64 (>A000); ANSI: as text (inverse: the same letter),
     PETSCII: screen codes through pet_char; ? for what is not in the font"""
-    bm = m.vram(0, 0x1800)
+    base = 0x2000 if m.vregs()[4] & 4 else 0                   # 40x25 COL: >2000
+    bm = m.vram(base, 0x1800)
     font = m.ram(0xA000, 2048)
     def cell(code_or_bytes):
         return tuple(b & 0xFC for b in code_or_bytes[:7])
@@ -348,7 +349,9 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "D")
             self.assertIn("< 64x24 >", rows(m)[9])
             m.press("FCTN", "D")                                       # no 80 without the F18A
-            self.assertIn("< 40x27 >", rows(m)[9])
+            self.assertIn("< 40x27 BW >", rows(m)[9])
+            m.press("FCTN", "D")
+            self.assertIn("< 40x25 COL >", rows(m)[9])
             m.press("FCTN", "D")
             self.assertIn("< 40x24 >", rows(m)[9])
             m.press("FCTN", "D")
@@ -361,7 +364,9 @@ class TestRom(unittest.TestCase):
             self.assertIn("< RAW >", r[12])
             m.press("FCTN", "X")
             m.press("FCTN", "D")                                       # PETSCII: 40x27, no 64
-            self.assertIn("< 40x27 >", rows(m)[9])
+            self.assertIn("< 40x27 BW >", rows(m)[9])
+            m.press("FCTN", "D")
+            self.assertIn("< 40x25 COL >", rows(m)[9])
             m.press("FCTN", "D")
             self.assertIn("< 40x24 >", rows(m)[9])
             m.press("FCTN", "S")
@@ -954,7 +959,7 @@ class TestRom(unittest.TestCase):
             self.load_file(m)                                          # read back
             m.type("\r")
             wait_for(m, "CONNECTION")
-            self.assertIn("Screen ... < 40x27 >", rows(m)[9])
+            self.assertIn("Screen ... < 40x27 BW >", rows(m)[9])
             m.type("\r\r")
             wait27(m, "READY")
             v = m.vregs()
@@ -1010,6 +1015,57 @@ class TestRom(unittest.TestCase):
             self.assertIn("F9 MENU", r[25])
             hang_up(m, lambda m, s: wait27(m, s, pet=True))
             self.assertEqual(m.vregs()[1] & 0x18, 0x10)
+
+    def test_40x25_col(self):
+        """40x25 COL without the F18A: colours at >0000, patterns at >2000, a colour
+        for each line of 8 pixels; PETSCII in the C64's colours on black, ANSI SGR
+        colours; the disk buffers (>37D8 on) untouched; the entry in the file"""
+        with self.machine() as m:
+            disk_area = m.vram(0x37D8, 0x828)
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1, F_COLS: 2})  # 40x27 BW, 40x25 COL
+            wait27(m, "RAW READY", pet=True)
+            v = m.vregs()
+            self.assertEqual((v[1] & 0x18, v[3], v[4]), (0, 0x7F, 0x07))
+            m.type("PETSCII\r")
+            wait27(m, "PETSCII DONE", pet=True)
+            r = rows27(m, pet=True)
+            self.assertEqual(r[0], "PETSCII TEST")
+            self.assertEqual(r[4], "ABCDFGH")
+            self.assertIn("127.0.0.1:2325 PETSCII", r[25])
+            self.assertEqual(m.vram(4 * 8, 1)[0], 0xF1)                # white on black
+            m.type("PETBIG\r")                                        # 25 rows scroll
+            wait27(m, "BIG DONE", pet=True, max_frames=3600)
+            m.frames(30)
+            r = rows27(m, pet=True)
+            self.assertEqual(r[23], "BIG DONE")
+            self.assertEqual(r[22], "LINE 29")
+            self.assertIn("F9 MENU", r[25])
+            hang_up(m, lambda m, s: wait27(m, s, pet=True))
+            self.assertEqual(m.vram(0x37D8, 0x828), disk_area)
+            popup(m, name="Colour", choices={F_COLS: 3})               # ANSI: 64, 40x27, 40x25
+            m.type("\rS")
+            wait_for(m, "In the list.")
+            self.save_file(m)
+            self.assertIn(b"Colour|" + HOST.encode() + b"|TA C40x25 E0 N0 P0 S0", disk1(self.rig))
+            self.load_file(m)
+            m.type("\r")
+            wait_for(m, "CONNECTION")
+            self.assertIn("Screen ... < 40x25 COL >", rows(m)[9])
+            disk_area = m.vram(0x37D8, 0x828)                          # after LOAD
+            m.type("\r\r")
+            wait27(m, "READY")
+            r = rows27(m)
+            self.assertEqual(r[3], "NAWS 40x25")
+            self.assertIn("ANSI 40x25", r[25])
+            m.type("ANSI\r")
+            wait27(m, "ANSI DONE")
+            r = rows27(m)
+            self.assertEqual(r[2][29:34], "ROSSO")
+            self.assertEqual(m.vram(256 + 24 * 8 + 6, 1)[0], 0x91)    # bold red: light red
+            self.assertEqual(r[13][:11], "CPR ^[12;3R")
+            hang_up(m, wait27)
+            self.assertEqual(m.vregs()[1] & 0x18, 0x10)
+            self.assertEqual(m.vram(0x37D8, 0x828), disk_area)
 
     def test_petscii_f18a(self):
         """PETSCII with the F18A: 40 x 25, 16 colours (the C64's palette), the status row

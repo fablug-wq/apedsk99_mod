@@ -135,6 +135,18 @@ try:
         m.type("ANSI\r")
         tr.wait27(m, "ANSI DONE")
         shot(m, "13-ansi-40x27.png")
+        tr.hang_up(m, tr.wait27)
+        tr.call(m, port=raw, choices={tr.F_TYPE: 1, tr.F_COLS: 2})      # PETSCII 40x25 COL
+        tr.wait27(m, "RAW READY", pet=True)
+        m.type("PETDEMO\r")
+        tr.wait27(m, "YOUR CHOICE", pet=True)
+        shot(m, "14-petscii-40x25-col.png")
+        tr.hang_up(m, lambda m, s: tr.wait27(m, s, pet=True))
+        tr.call(m, choices={tr.F_COLS: 3})                               # ANSI 40x25 COL
+        tr.wait27(m, "READY")
+        m.type("DEMO\r")
+        tr.wait27(m, "Your choice")
+        shot(m, "15-ansi-40x25-col.png")
 finally:
     rig.close()
 print("\n".join(sorted(os.listdir(OUT))))

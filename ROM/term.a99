@@ -143,7 +143,8 @@ TI2B
 
        JMP  TLOOP
 * 40 x 27 in bitmap mode (no F18A): ANSI 26 rows for the BBS (27 without the
-* status row), PETSCII 25 as on the C64; the status row after them
+* status row), PETSCII 25 as on the C64; the status row after them. 40x25 COL
+* (COLM 5): 25 rows for both, the status row, colours (B6INIT)
 TI27   LI   R0,40
        MOV  R0,@COLS
        MOV  R0,@ROWB
@@ -153,15 +154,27 @@ TI27   LI   R0,40
        LI   R0,25
        MOV  R0,@ROWS
        MOV  R0,@SROWN
-       MOV  @TYPEM,R0
+       MOV  @COLM,R0                  * COL: the status row grey on black
+       CI   R0,5
+       JNE  T27B
+       LI   R0,>00E1
+       MOV  R0,@DEFATR
+       MOV  R0,@CATTR
+T27B   MOV  @TYPEM,R0
        JNE  T27A
        LI   R0,27                     * ANSI: the menus' font, 7 rows tall
-       S    @SSTAT,R0
-       MOV  R0,@ROWS
+       LI   R1,26
+       LI   R2,MANS27
+       MOV  @COLM,R3
+       CI   R3,5
+       JNE  T27C
        LI   R0,26
-       MOV  R0,@SROWN
-       LI   R0,MANS27
-       MOV  R0,@SANSI
+       LI   R1,25
+       LI   R2,MANS25
+T27C   S    @SSTAT,R0
+       MOV  R0,@ROWS
+       MOV  R1,@SROWN
+       MOV  R2,@SANSI
        LI   R0,PATTAB
        LI   R1,FONT64
        LI   R2,2048
@@ -175,7 +188,7 @@ T27A   BL   @BMINIT
 * in 40 x 27 the PETSCII font just made (at FONT64) 7 rows tall
 FNT7B  MOV  @COLM,R0
        CI   R0,4
-       JEQ  FB1
+       JHE  FB1
        B    *R11
 FB1    DECT R10
        MOV  R11,*R10
@@ -273,7 +286,7 @@ THANG  LI   R0,>7300
        CI   R0,2
        JL   TH9
        CI   R0,4
-       JEQ  TH9
+       JHE  TH9
        BL   @F80OFF
 TH9    B    @GOBOOK
 
@@ -931,8 +944,15 @@ MK1    MOV  @SGRBLD,R0
        ORI  R1,8
 MK2    CLR  R2
        MOV  @SGRBG,R0
-       JLT  MK6
+       JLT  MK3
        MOV  R0,R2
+MK3    MOV  @COLM,R0                  * 40x25 COL: the 9918's colours
+       CI   R0,5
+       JNE  MK6
+       MOVB @ANSITI(R1),R1
+       SRL  R1,8
+       MOVB @ANSITI(R2),R2
+       SRL  R2,8
        JMP  MK6
 MK5    MOV  @PALV,R1
        MOV  R1,R2
@@ -1020,8 +1040,10 @@ BN1    MOV  R6,R0
 BN2    MOV  @COLM,R0
        DEC  R0
        JEQ  BN4
-       CI   R0,3
-       JEQ  BN4
+       CI   R0,3                      * (signed: COLM 0 is -1 here)
+       JLT  BN3
+       JMP  BN4
+BN3
        MOV  R5,R3
        MPY  @ROWB,R3
        A    R6,R4
@@ -1052,7 +1074,7 @@ BLROWS MOV  R2,R2
        B    *R11
 BR1    MOV  @COLM,R0                  * 40 x 27: bank 3
        CI   R0,4
-       JNE  BR2
+       JL   BR2
        DECT R10
        MOV  R11,*R10
        BL   @FAR3
@@ -1163,7 +1185,7 @@ SCROLL DECT R10
        MOV  R11,*R10
        MOV  @COLM,R0                  * 40 x 27: bank 3
        CI   R0,4
-       JNE  SC0
+       JL   SC0
        BL   @FAR3
        DATA B6SCRL
        MOV  *R10+,R11
@@ -1236,7 +1258,7 @@ PTA9   MOV  @COLM,R0
        DEC  R0
        JEQ  BPUT
        CI   R0,3
-       JNE  PT80
+       JL   PT80
        DECT R10                       * 40 x 27: bank 3
        MOV  R11,*R10
        BL   @FAR3
@@ -1386,8 +1408,10 @@ CURSHW MOV  @CURON,R0
        MOV  @COLM,R0
        DEC  R0
        JEQ  CS2
-       CI   R0,3
-       JEQ  CS4
+       CI   R0,3                      * (signed: COLM 0 is -1 here)
+       JLT  CS0T
+       JMP  CS4
+CS0T
        MOV  R5,R3
        MPY  @ROWB,R3
        A    R6,R4
@@ -1426,8 +1450,10 @@ CUROFF MOV  @CURON,R0
        MOV  @COLM,R0
        DEC  R0
        JEQ  CO2
-       CI   R0,3
-       JEQ  CO4
+       CI   R0,3                      * (signed: COLM 0 is -1 here)
+       JLT  CO0T
+       JMP  CO4
+CO0T
        MOV  @CURAD,R0
        MOVB @CURCH,R1
        B    @VSBW
@@ -1631,6 +1657,10 @@ MANS80 TEXT 'ANSI 80x25'
        BYTE 0
 MANS27 TEXT 'ANSI 40x26'
        BYTE 0
+MANS25 TEXT 'ANSI 40x25'
+       BYTE 0
+* the 16 ANSI colours on the TMS9918 (40x25 COL)
+ANSITI BYTE 1,6,12,10,4,13,7,14,14,9,3,11,5,13,7,15
 MF9    TEXT 'F9 MENU'
        BYTE 0
 MPET   TEXT 'PETSCII'

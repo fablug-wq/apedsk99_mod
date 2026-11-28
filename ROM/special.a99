@@ -30,7 +30,7 @@ SPINIT DECT R10
        JEQ  SI1
        LI   R0,PAT80
        CI   R1,4
-       JNE  SI1
+       JL   SI1
        LI   R0,FONT64
 SI1    MOV  R0,@PATBAS
        MOV  @TYPEM,R0
@@ -39,7 +39,11 @@ SI1    MOV  R0,@PATBAS
        LI   R0,14                     * PETSCII: light blue, the C64's own
        MOV  R0,@PCOLR
        LI   R0,>00E0
-       MOV  R0,@CATTR
+       MOV  @COLM,R1                  * (40x25 COL: light blue on black)
+       CI   R1,5
+       JNE  SI1A
+       LI   R0,>0051
+SI1A   MOV  R0,@CATTR
        BL   @PFONT
        JMP  SI9
 SI2    LI   R0,>0070                  * Viewdata: white on black, a blank page
@@ -159,7 +163,7 @@ PFN9    MOV  *R3+,R0
 * R2 bytes from R1 to the patterns at R0: the VDP, or the 32K in 40 x 27
 PFPUT  MOV  @COLM,R4
        CI   R4,4
-       JEQ  PP1
+       JHE  PP1
        B    @VMBW
 PP1    MOVB *R1+,*R0+
        DEC  R2

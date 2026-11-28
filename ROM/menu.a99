@@ -625,19 +625,19 @@ PCFIX  MOVB @PENT+E.TYPE,R0
        JEQ  PF8X
        MOVB @PENT+E.COLS,R0
        CB   R0,@B3
-       JEQ  PF9X
+       JHE  PF9X
 PF8X   CLR  R0
        MOVB R0,@PENT+E.COLS
 PF9X   B    *R11
 * the value R6 of field R1 is not possible: NE. The screen: 64x24 and 80x25
-* only for ANSI, 80x25 only with the F18A, 40x27 not for Viewdata
+* only for ANSI, 80x25 only with the F18A, 40x27 and 40x25 not for Viewdata
 PC80   CI   R1,4
        JNE  P8Y
        MOV  R6,R6
        JEQ  P8Y
        MOVB @PENT+E.TYPE,R0
        CI   R6,3
-       JNE  P81
+       JL   P81
        CB   R0,@B2
        JNE  P8Y
        JMP  P8N
@@ -728,14 +728,15 @@ PCN5   MOV  *R2+,R3
        SRL  R0,8
        MOV  R0,*R3
        JMP  PCN5
-* the screen of the entry (0 40x24, 1 64x24, 2 80x25, 3 40x27) -> COLM (0 text,
-* 1 bitmap 64, 2 F18A 80, 3 F18A 40 in colour, 4 bitmap 40x27): PETSCII and
-* Viewdata on the F18A in colour, Viewdata else in text, PETSCII in text or
-* 40x27; 80 only with the F18A
+* the screen of the entry (0 40x24, 1 64x24, 2 80x25, 3 40x27 BW, 4 40x25 COL)
+* -> COLM (0 text, 1 bitmap 64, 2 F18A 80, 3 F18A 40 in colour, 4 bitmap
+* 40x27, 5 bitmap 40x25 in colour): PETSCII and Viewdata on the F18A in colour,
+* Viewdata else in text, PETSCII in text, 40x27 BW or 40x25 COL; 80 only with
+* the F18A
 PCN6   MOV  @COLM,R0
        CI   R0,3
-       JNE  PCM1
-       LI   R0,4
+       JL   PCM1
+       INC  R0
 PCM1   MOV  @TYPEM,R1
        JEQ  PCM5
        MOV  @F18,R2
@@ -747,7 +748,7 @@ PCM2   DEC  R1
        CLR  R0
        JMP  PCM9
 PCM3   CI   R0,4
-       JEQ  PCM9
+       JHE  PCM9
        CLR  R0
        JMP  PCM9
 PCM5   CI   R0,2
@@ -1275,7 +1276,7 @@ PA5A   AI   R7,-PTLET-1
        MOV  R7,R0
        JMP  PA8
 PA6    CI   R6,1                      * C: 40 64 80 (the first digit), 40x27
-       JNE  PA7                       * (a 7 in the rest)
+       JNE  PA7                       * (a 7 in the rest), 40x25 (a 5)
        AI   R0,-'4'
        SRA  R0,1
 PA6A   MOV  R2,R2
@@ -1284,11 +1285,15 @@ PA6A   MOV  R2,R2
        JEQ  PA8
        DEC  R2
        MOVB *R3+,R7
-       CB   R7,@SEVEN
-       JNE  PA6A
        MOV  R0,R0
        JNE  PA6A
+       CB   R7,@SEVEN
+       JNE  PA6B
        LI   R0,3
+       JMP  PA6A
+PA6B   CB   R7,@FIVE
+       JNE  PA6A
+       LI   R0,4
        JMP  PA6A
 PA7    AI   R0,-'0'
 PA8    MOV  R6,R7
@@ -1310,7 +1315,7 @@ PA9    MOV  @BOOKN,R0                 * the screens the type can use
        JEQ  PA9A
        MOVB @E.COLS(R1),R0
        CB   R0,@B3
-       JEQ  PA9B
+       JHE  PA9B
 PA9A   CLR  R0
        MOVB R0,@E.COLS(R1)
 PA9B   MOV  *R10+,R11
@@ -1388,16 +1393,19 @@ SB4    MOVB @PSLET(R3),*R2+
        JMP  SB7
 SB5    CI   R3,1
        JNE  SB6
-       MOV  R0,R4                     * C: 40 64 80 40x27
+       MOV  R0,R4                     * C: 40 64 80 40x27 40x25
        SLA  R4,1
        MOVB @PCLET(R4),*R2+
        MOVB @PCLET+1(R4),*R2+
        CI   R0,3
-       JNE  SB7
+       JL   SB7
        LI   R4,PCL27
+       CI   R0,3
+       JEQ  SB5A
+       LI   R4,PCL25
 SB5A   MOVB *R4+,*R2+
-       CI   R4,PCL27+3
-       JL   SB5A
+       MOVB *R4+,*R2+
+       MOVB *R4+,*R2+
        JMP  SB7
 SB6    AI   R0,'0'
        SWPB R0
@@ -1453,9 +1461,11 @@ M23    TEXT '23'
 PSLET  TEXT 'TCENPS'                  * the settings in the file
        BYTE 0
 PTLET  TEXT 'APV'
-PCLET  TEXT '40648040'
+PCLET  TEXT '4064804040'
 PCL27  TEXT 'x27'
+PCL25  TEXT 'x25'
 SEVEN  TEXT '7'
+FIVE   TEXT '5'
 B2     BYTE 2
 B3     BYTE 3
 PBKEY  TEXT 'CSEB'                    * the buttons' initials
@@ -1476,14 +1486,14 @@ DEFXN  BYTE 5
 * names), the session variables they set (from E.TYPE on), the buttons
 PTOFF  DATA E.NAME,E.HOST,E.PORT
 PTMAX  DATA 15,25,5
-PCMAX  DATA 2,3,2,1,1,1
+PCMAX  DATA 2,4,2,1,1,1
 PCNAM  DATA NTYPE,NCOLS,NECHO,NENTR,NPROT,NCHS
 PSVAR  DATA TYPEM,COLM,ECHOM,CRLF,PROTM,VDCHS,0
 PBJMP  DATA PCONN,PSAVE,PERAS,PBACK
 PBCOL  DATA 2,13,20,28
 PBNAM  DATA BCONN,BSAVE,BERAS,BBACK
 NTYPE  DATA VANSI,VPET,VVIEW
-NCOLS  DATA V40,V64,V80,V4027
+NCOLS  DATA V40,V64,V80,V4027,V4025
 NECHO  DATA VAUTO,VYES,VNO
 NENTR  DATA VCR,VCRLF
 NPROT  DATA VTELN,VRAW
@@ -1515,7 +1525,9 @@ V64    TEXT '64x24'
        BYTE 0
 V80    TEXT '80x25'
        BYTE 0
-V4027  TEXT '40x27'
+V4027  TEXT '40x27 BW'
+       BYTE 0
+V4025  TEXT '40x25 COL'
        BYTE 0
 VAUTO  TEXT 'AUTO'
        BYTE 0

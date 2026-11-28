@@ -14,8 +14,16 @@ QE1    MOV  *R2+,R0
        C    R0,R1
        JNE  QE1
        MOV  R3,@PCOLR
+       MOV  @COLM,R0                  * 40x25 COL: the 9918's colour on black
+       CI   R0,5
+       JNE  QE1B
+       MOVB @C64TI(R3),R3
+       SRL  R3,8
        SLA  R3,4
-       MOV  R3,@CATTR
+       ORI  R3,1
+       JMP  QE1C
+QE1B   SLA  R3,4
+QE1C   MOV  R3,@CATTR
        B    *R11
 QE2    LI   R2,PETCTL                 * a control code: (code, routine)
 QE3    MOV  *R2+,R0
@@ -114,7 +122,7 @@ QSH    DECT R10
        MOV  R11,*R10
        MOV  @COLM,R0                  * 40 x 27: the shadow row, drawn again
        CI   R0,4
-       JEQ  QSHB
+       JHE  QSHB
        CLR  R9                        * the names, then the colours
 QSH1   MOV  @ROW,R3
        MPY  @ROWB,R3
@@ -196,6 +204,8 @@ PSHF   LI   R0,>2000
 QF2    MOVB R0,*R1
        B    *R11
 
+* the 16 C64 colours on the TMS9918 (40x25 COL)
+C64TI  BYTE 1,15,6,7,13,12,4,11,9,10,9,14,14,3,5,14
 PETCOL DATA 144,0,5,1,28,2,159,3,156,4,30,5,31,6,158,7
        DATA 129,8,149,9,150,10,151,11,152,12,153,13,154,14,155,15,0
 PETCTL DATA 13,PCR,141,PCR,147,CLRALL,19,PHOME,17,LF,145,PUP,29,PRGHT

@@ -57,10 +57,10 @@ WCOMND EQU  >5FF8
 PATTAB EQU  >0800                     * text mode patterns
 PAT80  EQU  >2000                     * 80 columns: patterns
 ATR80  EQU  >2800                     * 80 columns: colour of each position
-PAB    EQU  >3200
-VBUF   EQU  >3240                     * record buffer, 256 bytes
-FNVDP  EQU  >3340                     * file name for the subprograms (10)
-SECVDP EQU  >3400                     * one sector for the subprograms
+PAB    EQU  >1B80                     * (free in every mode: >1B80->1E7F)
+VBUF   EQU  >1BC0                     * record buffer, 256 bytes
+FNVDP  EQU  >1CC0                     * file name for the subprograms (10)
+SECVDP EQU  >1D80                     * one sector for the subprograms
 
 * --- variables in the 32K (low memory)
 V      EQU  >2000
@@ -136,6 +136,9 @@ VDESC  EQU  V+>442                    * Viewdata: after ESC
 CURVIS EQU  V+>444                    * Viewdata: the cursor on (DC1 / DC4)
 PATBAS EQU  V+>446                    * PETSCII, Viewdata: the patterns' address
 PCOLR  EQU  V+>448                    * PETSCII: the colour (C64 number)
+B6PB   EQU  V+>454                    * 40x27: the pattern table (0, COL >2000)
+B6COL  EQU  V+>456                    * 40x25 COL: colours too
+B6NB   EQU  V+>458                    * the blocks of 8 lines it scrolls
 DBGV   EQU  V+>460                    * build.sh debug: values shown in the list
 RECBUF EQU  V+>700                    * 128 bytes
 NAME   EQU  V+>800                    * the line editor's buffer, 40
@@ -423,7 +426,7 @@ CLS    CLR  R0
        B    @VFILL
 
 ********************************************************************************
-* files: the PAB at >3200 with the name in PNAME, the disk DSR's subprograms
+* files: the PAB at >1B80 with the name in PNAME, the disk DSR's subprograms
 ********************************************************************************
 * new PAB: R1 = opcode (high) and flags (low), R2 = record length
 PABNEW DECT R10

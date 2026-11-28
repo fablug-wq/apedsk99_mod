@@ -1,6 +1,7 @@
 ********************************************************************************
 * bitmap6.a99 - APEDSK TERMINAL, bank 3: 40 x 27 in bitmap mode, without the
-* F18A (ANSI 40x27, PETSCII 40x27)
+* F18A: 40x27 BW (COLM 4, two colours, 27 rows) and 40x25 COL (COLM 5: the
+* colour of each line of 8 pixels, 26 rows; see B6INIT)
 *
 * Cells of 6 x 7 pixels: 40 columns from pixel 8 (bytes 1-30 of each pixel
 * line, 240 pixels), 27 rows from pixel line 0 (189 lines, 3 left at the
@@ -38,13 +39,50 @@ FN4    DEC  R2
        JNE  FN1
        B    *R11
 
-* a blank shadow
-B6INIT LI   R0,SHADOW
+* at the start (after BMINIT): a blank shadow; 40x25 COL (COLM 5): colours at
+* >0000 and patterns at >2000 (6K each, full tables), so that the only lines
+* reaching the disk buffers (>37D8 on: lines 184-191, right side) are pixels
+* never written, shown black by their colours
+B6INIT DECT R10
+       MOV  R11,*R10
+       LI   R0,SHADOW
        LI   R1,>2020
        LI   R2,540
 BI6    MOV  R1,*R0+
        DEC  R2
        JNE  BI6
+       CLR  @B6PB
+       CLR  @B6COL
+       LI   R0,24
+       MOV  R0,@B6NB
+       MOV  @COLM,R0
+       CI   R0,5
+       JNE  BI9
+       LI   R0,>2000
+       MOV  R0,@B6PB
+       SETO @B6COL
+       LI   R0,23
+       MOV  R0,@B6NB
+       LI   R0,>037F                  * colours >0000, patterns >2000
+       BL   @VWTR
+       LI   R0,>0407
+       BL   @VWTR
+       LI   R0,>0701                  * black border
+       BL   @VWTR
+       LI   R0,>2000                  * no pixels (not into the disk buffers)
+       CLR  R1
+       LI   R2,>37D8->2000
+       BL   @VFILL
+       CLR  R0                        * the colours, the last 8 lines black
+       MOV  @CATTR,R1
+       SWPB R1
+       LI   R2,>1700
+       BL   @VFILL
+       LI   R0,>1700
+       LI   R1,>1100
+       LI   R2,256
+       BL   @VFILL
+BI9    MOV  *R10+,R11
        B    *R11
 
 * the character R1 (low byte) at row R5, column R6, inverse if INVM; keeps R5,
@@ -86,7 +124,10 @@ BP63   MOVB @R2LB,@VDPWA              * the first byte: read, change, write
        MOVB @R2LB,@VDPWA
        MOVB R1,@VDPWA
        MOVB R0,@VDPWD
-       MOV  R15,R0                    * a second byte?
+       MOV  @B6COL,R0
+       JEQ  BP6A
+       BL   @B6CW
+BP6A   MOV  R15,R0                    * a second byte?
        ANDI R0,>00FF
        JEQ  BP64
        AI   R2,8
@@ -101,7 +142,10 @@ BP63   MOVB @R2LB,@VDPWA              * the first byte: read, change, write
        MOVB @R2LB,@VDPWA
        MOVB R1,@VDPWA
        MOVB R0,@VDPWD
-       AI   R2,-8
+       MOV  @B6COL,R0
+       JEQ  BP6B
+       BL   @B6CW
+BP6B   AI   R2,-8
 BP64   BL   @B6NEXT
        DEC  R14
        JNE  BP62
@@ -146,6 +190,16 @@ BV3    BL   @B6NEXT
        MOV  *R10+,R11
        B    *R11
 
+* COL: the colour of the pattern byte at R2 (its byte >2000 lower)
+B6CW   MOV  R2,R0
+       AI   R0,->2000+>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       MOVB @CATTR+1,@VDPWD
+       B    *R11
+
 * the address R2 of the next pixel line (R7 the line)
 B6NEXT INC  R7
        INC  R2
@@ -176,6 +230,7 @@ B6XY   MOV  R5,R7                     * line = 1 + 7 * row
        MOV  R7,R0
        ANDI R0,7
        A    R0,R2
+       A    @B6PB,R2
        B    *R11
 
 * R2 rows from row R5: blank (the pixels and the shadow)
@@ -210,6 +265,7 @@ BC62   MOV  R7,R2                     * a line: bytes 1-30 to 0
        ANDI R0,7
        A    R0,R2
        AI   R2,8
+       A    @B6PB,R2
        LI   R3,30
        CLR  R0
 BC63   MOVB @R2LB,@VDPWA
@@ -217,7 +273,16 @@ BC63   MOVB @R2LB,@VDPWA
        ORI  R1,>4000
        MOVB R1,@VDPWA
        MOVB R0,@VDPWD
-       AI   R2,8
+       MOV  @B6COL,R1                 * COL: and its colour
+       JEQ  BC64
+       MOV  R2,R1
+       AI   R1,->2000+>4000
+       SWPB R1
+       MOVB R1,@VDPWA
+       SWPB R1
+       MOVB R1,@VDPWA
+       MOVB @CATTR+1,@VDPWD
+BC64   AI   R2,8
        DEC  R3
        JNE  BC63
        INC  R7
@@ -226,10 +291,11 @@ BC63   MOVB @R2LB,@VDPWA
 BC69   MOV  *R10+,R11
        B    *R11
 
-* the BBS rows (0 to ROWS - 1) one row up, the last one blank. For each byte
-* column its 192 lines go to SCRBUF (24 blocks of 8 bytes); written back from
-* SCRBUF + 7, each line gets the one 7 below. Before that the lines after the
-* BBS rows (the status row) move 7 on, and the 7 before them become blank.
+* the BBS rows (0 to ROWS - 1) one row up, the last one blank: the pixels, and
+* in COL the colours too. For each byte column its lines go to SCRBUF (B6NB
+* blocks of 8 bytes); written back from SCRBUF + 7, each line gets the one 7
+* below. Before that the lines after the BBS rows (the status row) move 7 on,
+* and the 7 before them become blank.
 B6SCRL DECT R10
        MOV  R11,*R10
        LI   R1,SHADOW                 * the shadow
@@ -246,10 +312,24 @@ BS62   MOV  @ROWS,R14                 * R14 = the first line after the BBS rows
        MOV  R14,R0
        SLA  R14,3
        S    R0,R14
+       MOV  @B6PB,R15                 * the pixels: blank is 0
+       CLR  R12
+       BL   @BSPASS
+       MOV  @B6COL,R0                 * the colours: blank is the current one
+       JEQ  BS69
+       CLR  R15
+       MOVB @CATTR+1,R12
+       BL   @BSPASS
+BS69   MOV  *R10+,R11
+       B    *R11
+* one pass over the table at R15, R12 (high byte) for the new lines
+BSPASS DECT R10
+       MOV  R11,*R10
        LI   R9,8                      * the byte column (* 8)
-BS63   MOV  R9,R2                     * 24 blocks of 8 bytes to SCRBUF
+BS63   MOV  R9,R2                     * the blocks to SCRBUF
+       A    R15,R2
        LI   R1,SCRBUF
-       LI   R3,24
+       MOV  @B6NB,R3
        LI   R4,VDPRD
 BS64   MOVB @R2LB,@VDPWA
        MOVB R2,@VDPWA
@@ -264,27 +344,29 @@ BS64   MOVB @R2LB,@VDPWA
        MOVB *R4,*R1+
        DEC  R3
        JNE  BS64
-       LI   R1,SCRBUF+192             * lines R14-191 to R14+7 on (backwards)
-       LI   R0,192
+       MOV  @B6NB,R0                  * the lines after the BBS rows 7 on
+       SLA  R0,3                      * (backwards)
+       MOV  R0,R1
+       AI   R1,SCRBUF
        S    R14,R0
        JEQ  BS66
 BS65   DEC  R1
        MOVB *R1,@7(R1)
        DEC  R0
        JNE  BS65
-BS66   MOV  R14,R1                    * then 7 blank lines at R14
+BS66   MOV  R14,R1                    * then 7 blank lines
        AI   R1,SCRBUF
-       CLR  R0
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOVB R0,*R1+
-       MOV  R9,R2                     * the 24 blocks back from SCRBUF + 7
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOVB R12,*R1+
+       MOV  R9,R2                     * the blocks back from SCRBUF + 7
+       A    R15,R2
        LI   R1,SCRBUF+7
-       LI   R3,24
+       MOV  @B6NB,R3
        LI   R4,VDPWD
 BS68   MOVB @R2LB,@VDPWA
        MOV  R2,R0
