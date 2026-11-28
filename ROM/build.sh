@@ -12,6 +12,7 @@ python3 font.py > font.a99
 python3 font64.py > font64.a99
 python3 inverse.py 0 > inv0.a99
 python3 inverse.py 1 > inv1.a99
+python3 special.py > special_font.a99
 W=$(mktemp -d)
 if [ "$1" = it ]; then
     OUT=${2:-APETERMI8.bin}

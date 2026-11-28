@@ -62,6 +62,11 @@ def attr80(m, r, c):
     return m.vram(0x2800 + r * 80 + c, 1)[0]
 
 
+def attr40(m, r, c):
+    """40 columns on the F18A (PETSCII, Viewdata): the colour byte of a position"""
+    return m.vram(0x2800 + r * 40 + c, 1)[0]
+
+
 def wait80(m, text, max_frames=900, step=10):
     for _ in range(max_frames // step):
         if any(text in r for r in rows80(m)):
@@ -101,16 +106,120 @@ def wait_for(m, text, max_frames=900, step=10):
     raise AssertionError("%r not on the screen: %s" % (text, [r for r in rows(m) if r]))
 
 
-def to_book(m):
-    """FCTN-9 from the options: wait for the address book itself (the options
-    footer also says ADDRESS BOOK)"""
+# the fields of the popup, from Name (0) to Charset (8)
+F_NAME, F_HOST, F_PORT, F_TYPE, F_COLS, F_ECHO, F_ENTER, F_PROTO, F_CHARSET = range(9)
+
+
+def popup(m, host="127.0.0.1", port=tc.BBS_PORT, name=None, choices=None, entry=False):
+    """N (or ENTER on the chosen entry, entry=True): the popup filled in; choices =
+    {field: presses of FCTN-D}; the cursor left on the last field touched"""
+    m.type("\r" if entry else "N")
+    wait_for(m, "CONNECTION")
+    at = F_NAME
+    def go(f):
+        nonlocal at
+        while at < f:
+            m.press("FCTN", "X")
+            at += 1
+        while at > f:
+            m.press("FCTN", "E")
+            at -= 1
+    for f, text in ((F_NAME, name), (F_HOST, host), (F_PORT, port)):
+        if text is not None:
+            go(f)
+            if entry:
+                for _ in range(32):
+                    m.press("FCTN", "S")
+            m.type(str(text))
+    for f, n in sorted((choices or {}).items()):
+        go(f)
+        for _ in range(n):
+            m.press("FCTN", "D")
+
+
+def call(m, **kw):
+    """the popup, then ENTER ENTER: CONNECT"""
+    popup(m, **kw)
+    m.type("\r\r")
+
+
+def hang_up(m, wait=None):
     m.press("FCTN", "9")
-    wait_for(m, "OR TYPE HOST")
+    (wait or wait_for)(m, "H=HANG UP")
+    m.type("H")
+    wait_for(m, "BBS LIST")
+
+
+def option(m, keys):
+    """O, the keys, FCTN-9 back to the list"""
+    m.type("O")
+    wait_for(m, "OPTIONS")
+    m.type(keys)
+    m.press("FCTN", "9")
+    wait_for(m, "BBS LIST")
+
+
+def pet_char(b):
+    """a PETSCII screen code (upper-case set) as ASCII: capitals, digits, signs"""
+    b &= 0x7F
+    if b == 0:
+        return "@"
+    if 1 <= b <= 26:
+        return chr(64 + b)
+    if 32 <= b < 64:
+        return chr(b)
+    if 65 <= b <= 90:
+        return chr(b + 32)
+    return "~"
+
+
+def pet_rows(m, n=25):
+    v = m.vram(0, 40 * n)
+    return ["".join(pet_char(x) for x in v[r * 40:r * 40 + 40]).rstrip() for r in range(n)]
+
+
+def wait_pet(m, text, n=25, max_frames=900, step=10):
+    for _ in range(max_frames // step):
+        if any(text in r for r in pet_rows(m, n)):
+            return
+        m.frames(step)
+    raise AssertionError("%r not on the PETSCII screen: %s" % (text, [r for r in pet_rows(m, n) if r]))
+
+
+def vd_rows(m, n=24):
+    """the Viewdata screen: characters as they are, mosaics #, blank mosaics and
+    the codes below 32 a space"""
+    v = m.vram(0, 40 * n)
+    def ch(x):
+        if x in (0x80, 0xC0) or x < 32:
+            return " "
+        return chr(x) if x < 127 else "#"
+    return ["".join(ch(x) for x in v[r * 40:r * 40 + 40]).rstrip() for r in range(n)]
+
+
+def wait_vd(m, text, n=24, max_frames=900, step=10):
+    for _ in range(max_frames // step):
+        if any(text in r for r in vd_rows(m, n)):
+            return
+        m.frames(step)
+    raise AssertionError("%r not on the Viewdata screen: %s" % (text, [r for r in vd_rows(m, n) if r]))
+
+
+def put_list(rig, lines):
+    """a DIS/VAR 80 file APENET with these lines on DSK1 (xdm99)"""
+    xdm = os.path.join(os.environ.get("XDT99", ""), "xdm99.py")
+    src = os.path.join(rig.dir, "apenet.txt")
+    with open(src, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    subprocess.check_call([sys.executable, xdm, os.path.join(rig.sd, "DISKS", "_APEDSK1.DSK"),
+                           "-a", src, "-n", "APENET", "-f", "DIS/VAR80"])
 
 
 def disk1(rig):
     with open(os.path.join(rig.sd, "DISKS", "_APEDSK1.DSK"), "rb") as f:
         return f.read()
+
+
 
 
 @unittest.skipUnless(tc.AVAILABLE, "ti99-headless with external cards not found (TI99HEADLESS)")
@@ -130,19 +239,22 @@ class TestRom(unittest.TestCase):
     def machine(self, card=None, vdp="TMS9918A"):
         m = th.Machine(ROM, disk="NONE", cards=[card or self.rig.card()], vdp=vdp)
         m.menu(2)
-        wait_for(m, "ADDRESS BOOK", 300)
+        wait_for(m, "BBS LIST", 300)
         return m
 
-    def connect(self, m):
-        m.type(HOST + "\r")
+    def connect(self, m, **kw):
+        call(m, **kw)
         wait_for(m, "READY")
 
-    def test_book_screen(self):
+    def test_list_screen(self):
         with self.machine() as m:
             r = rows(m)
-            self.assertEqual(r[0][:20], " APEDSK TERMINAL 1.0")
-            self.assertIn("F= QUIT", r[0])
-            self.assertEqual(r[4], "")                                 # nothing read from disk
+            self.assertEqual(r[0], " APEDSK TERMINAL 1.1")
+            self.assertEqual(r[2], " BBS LIST")
+            self.assertIn("Empty: N for a new BBS", r[3])                # nothing read from disk
+            self.assertEqual(r[21], " FCTN-E/X CHOOSE  ENTER OPEN  N NEW")
+            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS")
+            self.assertEqual(r[23], " FCTN+= QUIT")
             def rows_of(code):                                         # the rows a pattern uses
                 p = m.vram(0x800 + code * 8, 8)
                 return [y for y in range(8) if p[y]]
@@ -151,11 +263,81 @@ class TestRom(unittest.TestCase):
             self.assertEqual(max(rows_of(ord("g"))), 7)                # a descender below it
             for code in (142, 144, 153, 165):                          # accented capitals
                 self.assertEqual(max(rows_of(code)), 6, code)
-            self.assertIn("OR TYPE HOST[:PORT]", r[13])
             self.assertEqual(m.vregs()[1] & 0x18, 0x10)                 # text mode
-            m.type("abc{LEFT}")                                       # FCTN-S deletes
-            self.assertIn(">ab", rows(m)[14])
+            m.type("XYZ")                                              # nothing for other keys
+            self.assertIn("Empty", rows(m)[3])
             self.assertEqual(m.vregs()[1] & 0x18, 0x10)                # still text mode after KSCAN
+
+    def test_popup(self):
+        """the fields, the choices, the buttons; FCTN-9 closes it"""
+        with self.machine() as m:
+            m.type("N")
+            wait_for(m, "CONNECTION")
+            r = rows(m)
+            self.assertIn(">Name ..... ", r[5])
+            self.assertIn("Type ..... < ANSI >", r[8])
+            self.assertIn("Columns .. < 40 >", r[9])
+            self.assertIn("Echo ..... < AUTO >", r[10])
+            self.assertIn("Enter .... < CR >", r[11])
+            self.assertIn("Protocol . < TELNET >", r[12])
+            self.assertIn("Charset .. < UK >", r[13])
+            self.assertIn("SAVE", r[16])
+            self.assertNotIn("ERASE", r[16])                           # a new entry
+            m.type("Ab|c")                                             # no |
+            self.assertIn("Name ..... Abc", rows(m)[5])
+            m.press("FCTN", "S")
+            self.assertIn("Name ..... Ab", rows(m)[5])
+            m.press("FCTN", "X")
+            m.type("a b:c")                                            # the host: no space, no :
+            self.assertIn(">Host ..... abc", rows(m)[6])
+            m.press("FCTN", "X")
+            m.type("2x3")                                              # the port: digits
+            self.assertIn("Port ..... 23", rows(m)[7])
+            m.press("FCTN", "X")
+            m.press("FCTN", "S")                                       # ANSI <- : VIEWDATA
+            self.assertIn("< VIEWDATA >", rows(m)[8])
+            m.press("FCTN", "D")
+            self.assertIn("< ANSI >", rows(m)[8])
+            m.press("FCTN", "X")
+            m.press("FCTN", "D")
+            self.assertIn("< 64 >", rows(m)[9])
+            m.press("FCTN", "D")                                       # no 80 without the F18A
+            self.assertIn("< 40 >", rows(m)[9])
+            m.press("FCTN", "D")
+            m.press("FCTN", "E")
+            m.press("FCTN", "D")                                       # PETSCII: 40, RAW
+            r = rows(m)
+            self.assertIn("< PETSCII >", r[8])
+            self.assertIn("< 40 >", r[9])
+            self.assertIn("< RAW >", r[12])
+            m.press("FCTN", "X")
+            m.press("FCTN", "D")                                       # fixed at 40
+            self.assertIn("< 40 >", rows(m)[9])
+            for _ in range(8):                                         # down to the buttons
+                m.press("FCTN", "X")
+            self.assertEqual(rows(m)[13][1], " ")                      # no field chosen
+            line = m.vram(16 * 40, 40)
+            inv = inverse.inverse_map()
+            self.assertEqual(line[2:11], bytes(inv[ord(c) - 32] for c in " CONNECT "))
+            m.press("FCTN", "D")                                       # SAVE in inverse
+            line = m.vram(16 * 40, 40)
+            self.assertEqual(line[3:10], b"CONNECT")
+            self.assertEqual(line[13:19], bytes(inv[ord(c) - 32] for c in " SAVE "))
+            m.press("FCTN", "D")                                       # no ERASE: BACK
+            self.assertEqual(m.vram(16 * 40 + 28, 6), bytes(inv[ord(c) - 32] for c in " BACK "))
+            m.press("FCTN", "9")                                       # FCTN-9: nothing kept
+            wait_for(m, "Empty")
+            self.assertNotIn("CONNECTION", "\n".join(rows(m)))
+            m.type("N")                                                # empty again
+            wait_for(m, "CONNECTION")
+            self.assertEqual(rows(m)[5].rstrip("· "), "·>Name .....")
+            m.type("C")                                                # a letter of a field: text
+            self.assertIn("Name ..... C", rows(m)[5])
+            m.type("\r")                                               # ENTER: on CONNECT
+            m.type("S")                                                # S: SAVE, but no host
+            wait_for(m, "Type the host first.")
+            m.press("FCTN", "9")
+            wait_for(m, "Empty")
 
     def test_session(self):
         with self.machine() as m:
@@ -167,7 +349,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[3], "NAWS 40x23")
             self.assertEqual(m.vram(4 * 40, 4), bytes([0xC9, 0xCD, 0xCD, 0xBB]))   # CP437 as is
             self.assertEqual(m.vram(5 * 40, 6), b"IAC>\xff<")            # IAC IAC -> >FF
-            self.assertTrue(r[23].startswith("·" + HOST) or HOST in r[23])
+            self.assertIn(HOST, r[23])
             self.assertIn("ANSI 40x23", r[23])
             self.assertIn("F9 MENU", r[23])
             m.type("Hello\r")
@@ -201,11 +383,8 @@ class TestRom(unittest.TestCase):
             text = "\n".join(rows(m))
             self.assertIn("03 1B 5B 41 1B 08 7F 0D", text)
 
-            # FCTN-9, R: hang up, back to the address book
-            m.press("FCTN", "9")
-            wait_for(m, "H=HANG UP")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
+            # FCTN-9, H: hang up, back to the list
+            hang_up(m)
 
     def test_local_echo(self):
         """AUTO: local echo while the server does not echo (WONT ECHO), off again after WILL ECHO"""
@@ -223,42 +402,26 @@ class TestRom(unittest.TestCase):
             self.assertNotIn("CDCD", "\n".join(rows(m)))
 
     def test_plain_service(self):
-        """a service that is not a BBS (no telnet, no echo), ENTER = CR LF, echo off"""
+        """a service that is not a BBS (no telnet, no echo): RAW, ENTER = CR LF, echo NO"""
         with self.machine() as m:
-            m.press("FCTN", "9")
-            wait_for(m, "OPTIONS")
-            m.type("4")
-            self.assertIn("CR LF", rows(m)[6])
-            to_book(m)
-            m.type("127.0.0.1:%d\r" % tc.RAW_PORT)
+            call(m, port=tc.RAW_PORT, choices={F_ENTER: 1, F_PROTO: 1})
             wait_for(m, "RAW READY")
             m.type("HI\r")
             wait_for(m, "GOT 48 49 0D 0A")
             self.assertIn("HI", rows(m))                               # AUTO: local echo
-            m.press("FCTN", "9")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
-            m.press("FCTN", "9")
-            wait_for(m, "OPTIONS")
-            m.type("33")                                               # AUTO -> SI -> NO
-            self.assertIn("NO", rows(m)[5])
-            to_book(m)
-            m.type("127.0.0.1:%d\r" % tc.RAW_PORT)
+            hang_up(m)
+            call(m, port=tc.RAW_PORT, choices={F_ECHO: 2, F_ENTER: 1, F_PROTO: 1})
             wait_for(m, "RAW READY")
             m.type("XY\r")
             wait_for(m, "GOT 58 59 0D 0A")
             self.assertNotIn("XY", rows(m))
+            hang_up(m)
         self.assertNotIn(b"APENET", disk1(self.rig))                  # nothing written unasked
 
     def test_64_columns(self):
         """bitmap mode, 64 x 23 for the BBS, the same ANSI handling; back to text mode after"""
         with self.machine() as m:
-            m.press("FCTN", "9")
-            wait_for(m, "OPTIONS")
-            m.type("5")
-            self.assertIn("64", rows(m)[7])
-            to_book(m)
-            m.type(HOST + "\r")
+            call(m, choices={F_COLS: 1})
             wait64(m, "READY")
             v = m.vregs()
             self.assertEqual((v[0] & 2, v[1] & 0x18, v[3], v[4]), (2, 0, 0x9F, 0x03))   # bitmap
@@ -267,7 +430,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[3], "NAWS 64x23")
             self.assertIn("ANSI 64x23", r[23])
             self.assertIn("F9 MENU", r[23])
-            self.assertEqual(r[4][:4], "\u00b7" * 4)                   # CP437 box corner, lines
+            self.assertEqual(r[4][:4], "·" * 4)                   # CP437 box corner, lines
             m.type("Hello\r")
             wait64(m, "Hello")
             m.type("ANSI\r")
@@ -289,10 +452,7 @@ class TestRom(unittest.TestCase):
             m.type("BIG\r")                                            # scrolling
             wait64(m, "END", 6000)
             self.assertIn("ANSI 64x23", rows64(m)[23])
-            m.press("FCTN", "9")
-            wait64(m, "H=HANG UP")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
+            hang_up(m, wait64)
             self.assertEqual(m.vregs()[1] & 0x18, 0x10)                 # text mode again
 
     def test_bulk(self):
@@ -308,16 +468,20 @@ class TestRom(unittest.TestCase):
             m.type("QUIT\r")
             wait_for(m, "Closed by the BBS")
             m.type(" ")
-            wait_for(m, "ADDRESS BOOK")
+            wait_for(m, "BBS LIST")
 
     def test_connection_refused(self):
+        """the popup stays, with the message"""
         with self.machine() as m:
-            m.type("127.0.0.1:1\r")
-            wait_for(m, "Connection failed")
+            call(m, port=1)
+            wait_for(m, "Connection failed.")
+            self.assertIn("CONNECTION", rows(m)[4])
+            m.type("B")                                                # B: BACK
+            wait_for(m, "Empty")
 
     def save_file(self, m, name=None):
-        """FCTN-6 in the address book, the name (DSK1.APENET if None), ENTER"""
-        m.press("FCTN", "6")
+        """S in the list, the name (DSK1.APENET if None), ENTER"""
+        m.type("S")
         wait_for(m, "SAVE: DSK1.")
         if name:
             for _ in range(20):
@@ -327,124 +491,146 @@ class TestRom(unittest.TestCase):
         wait_for(m, "Saved.")
 
     def load_file(self, m):
-        m.press("FCTN", "5")
+        m.type("L")
         wait_for(m, "LOAD: DSK1.APENET")
         m.type("\r")
         wait_for(m, "Loaded.")
 
-    def test_address_book(self):
-        """entries are added and deleted in memory; LOAD and SAVE ask the file name"""
+    def test_list(self):
+        """SAVE in the popup puts the entry in the list (memory); S and L write and read
+        the file; ERASE; the file is not read at the start"""
         with self.machine() as m:
-            m.type(HOST)
-            m.press("FCTN", "8")
-            wait_for(m, "NAME:")
-            m.type("Finta\r")
-            wait_for(m, "Added. F6 saves")
-            self.assertEqual(rows(m)[4][1:8], "1 Finta")
-            self.assertIn(HOST, rows(m)[4])
+            popup(m, name="Finta", choices={F_ENTER: 1})
+            m.type("\r")                                               # ENTER: the buttons
+            m.press("FCTN", "D")
+            m.type("\r")                                               # SAVE
+            wait_for(m, "In the list. S saves")
+            r = rows(m)
+            self.assertEqual(r[3][:8], " >Finta ")
+            self.assertIn(HOST, r[3])
+            self.assertEqual(r[18][34:], "1/1")
             self.assertNotIn(b"APENET", disk1(self.rig))
-            m.press("FCTN", "6")                                       # FCTN-9: nothing written
+            m.type("S")                                                # FCTN-9: nothing written
             wait_for(m, "SAVE: DSK1.APENET")
             m.press("FCTN", "9")
             m.frames(60)
             self.assertNotIn(b"APENET", disk1(self.rig))
             self.save_file(m)
         img = disk1(self.rig)
-        self.assertIn(b"Finta|" + HOST.encode(), img)
-        self.assertIn(b"#P0S1E0N0C0A1", img)
+        self.assertIn(b"Finta|" + HOST.encode() + b"|TA C40 E0 N1 P0 S0", img)
         with self.machine() as m:                                       # not read at start
-            self.assertEqual(rows(m)[4], "")
+            self.assertIn("Empty", rows(m)[3])
             self.load_file(m)
-            self.assertEqual(rows(m)[4][1:8], "1 Finta")
-            m.press("FCTN", "X")
-            self.assertIn(">" + HOST, rows(m)[14])
-            m.type("\r")
+            self.assertEqual(rows(m)[3][:8], " >Finta ")
+            popup(m, entry=True)                                        # ENTER: the entry
+            r = rows(m)
+            self.assertIn("Name ..... Finta", r[5])
+            self.assertIn("Port ..... %d" % tc.BBS_PORT, r[7])
+            self.assertIn("< CR LF >", r[11])
+            self.assertIn("ERASE", r[16])
+            m.type("\r\r")                                             # CONNECT
             wait_for(m, "READY")
-            m.press("FCTN", "9")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
-            m.press("FCTN", "3")
-            wait_for(m, "Delete which")
-            m.type("1")
-            wait_for(m, "Entry deleted")
+            hang_up(m)
+            self.assertEqual(rows(m)[3][:8], " >Finta ")               # still chosen
+            popup(m, entry=True, name="Other")                         # changed, SAVE: replaced
+            m.type("\rS")
+            wait_for(m, "In the list.")
+            self.assertEqual(rows(m)[3][:8], " >Other ")
             self.assertEqual(rows(m)[4], "")
+            m.type("\r")
+            wait_for(m, "CONNECTION")
+            m.type("\r")
+            m.type("E")                                                # ERASE
+            wait_for(m, "Erased.")
+            self.assertIn("Empty", rows(m)[3])
         with self.machine() as m:                                       # not saved: still there
             self.load_file(m)
-            self.assertEqual(rows(m)[4][1:8], "1 Finta")
-            m.press("FCTN", "5")                                       # another file: an error
+            self.assertEqual(rows(m)[3][:8], " >Finta ")
+            m.type("L")                                                # another file: an error
             wait_for(m, "LOAD: DSK1.APENET")
             m.press("FCTN", "S")
             m.press("FCTN", "S")
             m.type("X\r")
             wait_for(m, "Disk error.")
-            self.assertEqual(rows(m)[4][1:8], "1 Finta")               # nothing lost
-            m.press("FCTN", "5")
+            self.assertEqual(rows(m)[3][:8], " >Finta ")               # nothing lost
+            m.type("L")
             wait_for(m, "LOAD: DSK1.APENX")                           # the last name typed
             m.press("FCTN", "9")
 
-    def test_port(self):
-        """a host without a port: PORT: asked (empty: 23), for a call and for an entry"""
+    def test_scroll(self):
+        """a file of 1.0 (options line, name|host:port) and of 1.1 with settings; 25
+        entries at most, 15 on the screen, the list scrolls"""
+        lines = ["#P1S1E0N0C0A1", "Old one|old.example.org:2323", "No port|noport.example.org"]
+        lines += ["BBS %02d|bbs%02d.example.net:23|TP C80 E2 N1 P1 S1" % (i, i) for i in range(3, 30)]
+        put_list(self.rig, lines)
         with self.machine() as m:
-            m.type("127.0.0.1\r")
-            wait_for(m, "PORT:")
-            self.assertIn("(default=23)", rows(m)[16])
-            m.type("%d\r" % tc.BBS_PORT)
-            wait_for(m, "READY")
+            self.load_file(m)
+            r = rows(m)
+            self.assertEqual(r[3][:9], " >Old one")
+            self.assertIn("old.example.org:2323", r[3])
+            self.assertEqual(r[4][:9], "  No port")
+            self.assertEqual(r[4][18:].rstrip(), "noport.example.org")
+            self.assertEqual(r[17][:9], "  BBS 15 ")
+            self.assertEqual(r[18][34:], "1/25")                       # 25 kept
+            self.assertEqual(m.vregs()[7], 0xF4)                       # the old options: ignored
+            for _ in range(16):
+                m.press("FCTN", "X")
+            r = rows(m)
+            self.assertEqual(r[17][:9], " >BBS 17 ")                   # the 17th entry, at the bottom
+            self.assertEqual(r[3][:9], "  BBS 03 ")
+            self.assertEqual(r[18][34:], "17/25")
+            for _ in range(10):
+                m.press("FCTN", "X")
+            self.assertEqual(rows(m)[17][:9], " >BBS 25 ")             # the last one: it stops
+            self.assertEqual(rows(m)[18][34:], "25/25")
+            for _ in range(15):
+                m.press("FCTN", "E")
+            self.assertEqual(rows(m)[3][:9], " >BBS 10 ")              # up: it scrolls back
+            popup(m, entry=True, host=None, port=None)                 # the settings read
+            r = rows(m)
+            self.assertIn("Host ..... bbs10.example.net", r[6])
+            self.assertIn("< PETSCII >", r[8])
+            self.assertIn("< 40 >", r[9])                              # PETSCII: 40
+            self.assertIn("< NO >", r[10])
+            self.assertIn("< CR LF >", r[11])
+            self.assertIn("< RAW >", r[12])
+            self.assertIn("< IT >", r[13])
             m.press("FCTN", "9")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
-            m.type("127.0.0.1")
-            m.press("FCTN", "8")
-            wait_for(m, "PORT:")
-            m.type("\r")                                               # empty: 23
-            wait_for(m, "NAME:")
-            self.assertIn(">127.0.0.1:23", rows(m)[14])
-            m.type("Telnet\r")
-            wait_for(m, "Added")
-            self.assertIn("127.0.0.1:23", rows(m)[4])
-            m.type("127.0.0.1\r")                                      # FCTN-9: not called
-            wait_for(m, "PORT:")
-            m.press("FCTN", "9")
-            m.frames(30)
-            self.assertNotIn("Connecting", "\n".join(rows(m)))
+            m.type("N")                                                # 25: full
+            wait_for(m, "CONNECTION")
+            m.press("FCTN", "X")
+            m.type("x.org\rS")
+            wait_for(m, "The list is full (25 BBS).")
 
     def test_options(self):
-        """options last for the session, SAVE keeps them with the address book"""
+        """the options of taste last for the session, they are not saved"""
         with self.machine() as m:
-            m.press("FCTN", "9")
+            m.type("O")
             wait_for(m, "OPTIONS")
-            self.assertIn("WHITE ON BLUE", rows(m)[3])
-            self.assertIn("YES", rows(m)[4])
-            self.assertIn("No F18A", rows(m)[10])
+            r = rows(m)
+            self.assertIn("WHITE ON BLUE", r[3])
+            self.assertIn("YES", r[4])
+            self.assertIn("YES", r[5])
+            self.assertIn("No F18A", r[10])
+            self.assertIn("1-3 CHANGE  F9 BACK", r[22])
             m.type("1")
             self.assertIn("GREEN ON BLACK", rows(m)[3])
             self.assertEqual(m.vregs()[7], 0x31)
             m.type("2")
             self.assertIn("NO", rows(m)[4])
-            m.type("55")                                               # 40 -> 64 -> 40: no 80
-            self.assertIn("40", rows(m)[7])
-            m.type("6")
-            self.assertIn("NO", rows(m)[8])
-            to_book(m)
+            m.press("FCTN", "=")                                       # no QUIT here
+            m.frames(30)
+            self.assertIn("OPTIONS", rows(m)[0])
+            m.press("FCTN", "9")
+            wait_for(m, "BBS LIST")
             self.connect(m)
             self.assertEqual(rows(m)[3], "NAWS 40x24")
             self.assertNotIn("F9 MENU", rows(m)[23])
-            m.press("FCTN", "9")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
-            self.assertEqual(rows(m)[23][:10], " F3 DELETE")             # the menu row went
+            hang_up(m)
+            self.save_file(m)
+        self.assertNotIn(b"#P", disk1(self.rig))
         with self.machine() as m:                                       # not saved: defaults
             self.assertEqual(m.vregs()[7], 0xF4)
-            m.press("FCTN", "9")
-            wait_for(m, "OPTIONS")
-            m.type("1")
-            to_book(m)
-            self.save_file(m)
-        self.assertIn(b"#P1S1E0N0C0A1", disk1(self.rig))
-        with self.machine() as m:
-            self.assertEqual(m.vregs()[7], 0xF4)
-            self.load_file(m)
-            self.assertEqual(m.vregs()[7], 0x31)
 
     def test_inverse_40(self):
         """SGR 7 in 40 columns: the inverse characters of inverse.py"""
@@ -467,13 +653,12 @@ class TestRom(unittest.TestCase):
     def test_80_columns(self):
         """F18A: 80 x 25, a colour byte per position, ANSI colours and inverse"""
         with self.machine(vdp="F18A") as m:
-            m.press("FCTN", "9")
+            m.type("O")
             wait_for(m, "OPTIONS")
             self.assertIn("F18A: 80 columns", rows(m)[10])
-            m.type("55")
-            self.assertIn("80", rows(m)[7])
-            to_book(m)
-            m.type(HOST + "\r")
+            m.press("FCTN", "9")
+            wait_for(m, "BBS LIST")
+            call(m, choices={F_COLS: 2})
             wait80(m, "READY")
             v = m.vregs()
             self.assertEqual((v[0] & 4, v[1] & 0x18), (4, 0x10))       # 80-column text mode
@@ -500,17 +685,11 @@ class TestRom(unittest.TestCase):
             m.type("BIG\r")
             wait80(m, "END", 6000)
             self.assertIn("ANSI 80x25", rows80(m)[25])
-            m.press("FCTN", "9")
-            wait80(m, "H=HANG UP")
-            m.type("H")
-            wait_for(m, "ADDRESS BOOK")
+            hang_up(m, wait80)
             v = m.vregs()
             self.assertEqual((v[0] & 4, v[1] & 0x18), (0, 0x10))       # 40 columns again
-            m.press("FCTN", "9")                                       # two colours
-            wait_for(m, "OPTIONS")
-            m.type("6")
-            to_book(m)
-            m.type(HOST + "\r")
+            option(m, "3")                                             # two colours
+            call(m, choices={F_COLS: 2})
             wait80(m, "READY")
             self.assertEqual(attr80(m, 0, 0), 0xF4)                    # the palette, no colour
             m.type("COLORS\r")
@@ -593,60 +772,202 @@ class TestRom(unittest.TestCase):
             m.type("QUIT\r")
             wait_for(m, "Closed by the BBS")
 
+    def test_xmodem_raw(self):
+        """XMODEM over raw TCP: >FF is not doubled (the test file has every byte value)"""
+        prog = fake_bbs.test_program()
+        recv = os.path.join(self.rig.dir, "xrecv.bin")
+        with self.machine() as m:
+            call(m, port=tc.RAW_PORT, choices={F_PROTO: 1})
+            wait_for(m, "RAW READY")
+            self.xfer(m, "XSEND", "D", "DSK1.RAW")
+            wait_for(m, "XSEND OK")
+            self.xfer(m, "XRECV", "U", "DSK1.RAW")
+            wait_for(m, "XRECV OK 896")
+            with open(recv, "rb") as f:
+                self.assertEqual(f.read(), prog)
+
     def test_quit(self):
-        """FCTN-= in a session, Q in the session menu, FCTN-= in the address book: after
-        80 columns with colours on the F18A, the title screen exactly as at power-up"""
+        """no way out during a session (FCTN-=, no Q in the menu); FCTN-= in the list,
+        after 80 columns with colours on the F18A: the title screen as at power-up"""
         with th.Machine(ROM, disk="NONE", cards=[self.rig.card()], vdp="F18A") as m:
             m.frames(120)
             title = m.screenshot()
-            for how in ("FCTN-=", "Q", "book"):
+            for typ in (0, 1):                                         # ANSI 80, PETSCII
                 m.menu(2)
-                wait_for(m, "ADDRESS BOOK", 300)
-                m.press("FCTN", "9")
-                wait_for(m, "OPTIONS")
-                m.type("55")
-                to_book(m)
-                m.type(HOST + "\r")
-                wait80(m, "READY")
-                if how == "FCTN-=":
-                    m.press("FCTN", "=")
-                elif how == "Q":
-                    m.press("FCTN", "9")
-                    wait80(m, "Q=QUIT")
-                    m.type("Q")
+                wait_for(m, "BBS LIST", 300)
+                if typ:
+                    call(m, port=tc.RAW_PORT, choices={F_TYPE: 1})
+                    wait_pet(m, "RAW READY")
                 else:
-                    m.press("FCTN", "9")
-                    wait80(m, "H=HANG UP")
-                    m.type("H")
-                    wait_for(m, "ADDRESS BOOK")
-                    m.press("FCTN", "=")
+                    call(m, choices={F_COLS: 2})
+                    wait80(m, "READY")
+                m.press("FCTN", "=")
+                m.frames(60)
+                m.press("FCTN", "9")
+                menu = rows80(m)[25] if not typ else pet_rows(m, 26)[25]
+                self.assertIn("H=HANG UP D=DOWNLOAD U=UPLOAD", menu)
+                self.assertNotIn("Q", menu.split("UPLOAD")[1])
+                m.type("Q")                                            # nothing
+                m.frames(60)
+                m.press("FCTN", "9")
+                m.type("H")
+                wait_for(m, "BBS LIST")
+                m.press("FCTN", "=")
                 m.frames(120)
-                self.assertEqual(m.screenshot(), title, how)
+                self.assertEqual(m.screenshot(), title)
 
     def test_italian(self):
-        """the Italian ROM (-D ITALIAN): same code, other texts, H hangs up as in English"""
+        """the Italian ROM (-D ITALIAN): same code, other texts; the popup and the keys
+        of the list in English; H hangs up as in English"""
         with th.Machine(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
             m.menu(2)
-            wait_for(m, "RUBRICA", 300)
-            self.assertIn("OPPURE SCRIVI HOST[:PORTA]", rows(m)[13])
-            m.type("127.0.0.1")
-            m.press("FCTN", "8")
-            wait_for(m, "PORTA:")
-            m.type("%d\r" % tc.BBS_PORT)
-            wait_for(m, "NOME:")
-            m.type("Finta\r")
-            wait_for(m, "Aggiunta")
-            m.press("FCTN", "6")
+            wait_for(m, "LISTA DELLE BBS", 300)
+            r = rows(m)
+            self.assertIn("Vuota: N per una BBS nuova", r[3])
+            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS")
+            popup(m, name="Finta")
+            self.assertIn("Protocol . < TELNET >", rows(m)[12])
+            m.type("\rS")
+            wait_for(m, "Nella lista. S salva")
+            m.type("S")
             wait_for(m, "FILE: DSK1.APENET")
             m.type("\r")
             wait_for(m, "Salvato.")
-            m.press("FCTN", "X")
-            m.type("\r")
+            m.type("\r\r\r")
             wait_for(m, "READY")
             m.press("FCTN", "9")
             wait_for(m, "H=RIAGGANCIA")
             m.type("H")
-            wait_for(m, "RUBRICA")
+            wait_for(m, "LISTA DELLE BBS")
+
+    def test_petscii(self):
+        """PETSCII without the F18A: 40 x 24, two colours, raw TCP; the codes of the
+        C64, the two sets, the keys"""
+        with self.machine() as m:
+            font = m.vram(0x800, 2048)                                 # the menus' font
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1})
+            wait_pet(m, "RAW READY", 24)
+            self.assertEqual(m.vregs()[1] & 0x18, 0x10)                # text mode
+            m.type("PETSCII\r")
+            wait_pet(m, "PETSCII DONE", 24)
+            r = pet_rows(m, 24)
+            self.assertEqual(r[0], "PETSCII TEST")
+            self.assertEqual(r[1], "RGB")                              # colours: ignored
+            self.assertEqual(m.vram(80, 4), bytes([0x92, 0x85, 0x96, 0x0E]))    # REV in reverse, N
+            self.assertEqual(m.vram(120, 7), bytes([112, 64, 110, 32, 94, 32, 102]))
+            self.assertEqual(r[4], "ABCDFGH")                          # DEL
+            self.assertEqual(r[5][:3], "XZY")                          # INST
+            self.assertEqual(r[6][5], "*")                             # cursor moves
+            self.assertEqual(m.vram(5 * 40 + 6, 1), bytes([30]))       # ^ = up arrow
+            self.assertEqual(r[7], "PETSCII DONE")
+            p = m.vram(0x800 + 64 * 8, 8)                              # 64: a horizontal line
+            self.assertEqual(p, bytes([0, 0, 0, 0xFC, 0, 0, 0, 0]))
+            self.assertEqual(m.vram(0x800 + (128 + 64) * 8, 8), bytes(255 - b for b in p))
+            # the lower-case set: unshifted letters are a-z, shifted the capitals
+            m.type("PETLOWER\r")
+            wait_pet(m, "LOWER DONE", 24)
+            i = next(n for n, t in enumerate(pet_rows(m, 24)) if t == "LOWER DONE")
+            self.assertEqual(m.vram((i - 1) * 40, 4), bytes([1, 2, 65, 66]))
+            self.assertEqual(m.vram(0x800 + 1 * 8, 8), font[ord("a") * 8:ord("a") * 8 + 8])
+            # keys: letters as on the C64 (lower-case set: shifted capitals), DEL, the arrows
+            m.type("ab")
+            m.type("C")
+            m.press("FCTN", "S")
+            m.press("FCTN", "E")
+            m.press("FCTN", "X")
+            m.press("FCTN", "D")
+            m.type("\r")
+            wait_pet(m, "GOT", 24, 600)
+            got = [t for t in pet_rows(m, 24) if t.startswith("GOT")]
+            self.assertEqual(got[-1], "GOT 41 42 C3 14 91 11 1D 0D")
+            hang_up(m, lambda m, s: wait_pet(m, s.lower(), 24))    # (the lower-case set)
+
+    def test_petscii_f18a(self):
+        """PETSCII with the F18A: 40 x 25, 16 colours (the C64's palette), the status row
+        written in screen codes on row 25"""
+        with self.machine(vdp="F18A") as m:
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1})
+            wait_pet(m, "RAW READY")
+            v = m.vregs()
+            self.assertEqual((v[0] & 4, v[1] & 0x18), (0, 0x10))       # 40-column text mode
+            r = pet_rows(m, 26)
+            self.assertIn("127.0.0.1:2325 PETSCII", r[25])
+            self.assertIn("F9 MENU", r[25])
+            m.type("PETSCII\r")
+            wait_pet(m, "PETSCII DONE")
+            self.assertEqual(attr40(m, 0, 0) >> 4, 1)                  # white
+            self.assertEqual([attr40(m, 1, c) >> 4 for c in range(3)], [2, 5, 6])
+            self.assertEqual(m.vram(0x2000 + 64 * 8, 8), bytes([0, 0, 0, 0xFC, 0, 0, 0, 0]))
+            m.type("PETBIG\r")                                         # 25 rows scroll
+            wait_pet(m, "BIG DONE")
+            m.frames(30)
+            r = pet_rows(m, 26)
+            self.assertEqual(r[23], "BIG DONE")
+            self.assertEqual(r[22], "LINE 29")
+            self.assertIn("F9 MENU", r[25])
+            hang_up(m, lambda m, s: wait_pet(m, s, 26))
+            v = m.vregs()
+            self.assertEqual((v[0] & 4, v[1] & 0x18), (0, 0x10))
+
+    def test_viewdata(self):
+        """Viewdata (Prestel) on the F18A: 40 x 24, serial attributes, mosaics, the
+        UK characters, telnet"""
+        with self.machine(vdp="F18A") as m:
+            font = m.vram(0x800, 2048)
+            call(m, choices={F_TYPE: 2})
+            wait_vd(m, "READY")
+            self.assertIn("127.0.0.1:2324 VIEWDATA", vd_rows(m, 25)[24])
+            m.type("VIEWDATA")
+            m.press("CTRL", "M")                                       # CR (ENTER sends _)
+            wait_vd(m, "VIEWDATA DONE")
+            r = vd_rows(m)
+            self.assertEqual(r[0], "VIEWDATA TEST")
+            self.assertEqual(r[1], " RED")
+            self.assertEqual(attr40(m, 1, 1) >> 4, 1)                   # red
+            self.assertEqual(m.vram(2 * 40, 5), bytes([0x20, 0x80 + 63, 0x80 + 1, ord("A"), 0x80 + 21]))
+            self.assertEqual(m.vram(3 * 40, 5), bytes([0x20, 0x20, 0xC0 + 63, 0x20, 0x80 + 63]))
+            self.assertEqual(r[4], "   BG")
+            self.assertEqual(attr40(m, 4, 3), 0x74)                    # white on blue
+            self.assertEqual(attr40(m, 4, 1), 0x44)                    # the new background
+            self.assertEqual(r[5], "#_[{")
+            p = lambda code: m.vram(0x2000 + code * 8, 8)
+            self.assertEqual(p(0x23), font[156 * 8:156 * 8 + 8])       # the pound sign
+            self.assertEqual(r[6], "        OK")                       # conceal
+            self.assertEqual(m.vram(7 * 40, 5), bytes([0x20, 0xBF, 0xBF, 0xBF, 0x20]))   # hold
+            self.assertEqual(r[8], " C1")
+            self.assertEqual(r[10], "  YX")
+            self.assertEqual(r[23], "Z")                               # up from row 0: row 23
+            self.assertEqual(p(0x80 + 63), bytes([0xFC] * 8))          # a full mosaic
+            self.assertEqual(p(0xC0 + 63), bytes([0xD8, 0xD8, 0, 0xD8, 0xD8, 0, 0xD8, 0]))
+            m.type("KEYS")
+            m.press("CTRL", "M")
+            wait_vd(m, "KEYS: Q")
+            m.type("#*")
+            m.press("ENTER")
+            m.press("FCTN", "S")
+            m.type("Q")
+            wait_vd(m, "KEYS DONE")
+            self.assertIn("5F 2A 5F 08", "\n".join(vd_rows(m)))
+            hang_up(m, lambda m, s: wait_vd(m, s, 25))
+
+    def test_viewdata_9918(self):
+        """Viewdata without the F18A: 40 x 24 in two colours, raw TCP, the Italian set"""
+        with self.machine() as m:
+            font = m.vram(0x800, 2048)
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 2, F_PROTO: 1, F_CHARSET: 1})
+            wait_vd(m, "RAW READY")
+            m.type("VIEWDATA")
+            m.press("CTRL", "M")
+            wait_vd(m, "VIEWDATA DONE")
+            r = vd_rows(m)
+            self.assertEqual(r[0], "VIEWDATA TEST")
+            self.assertEqual(r[23], "Z")                               # 24 rows: no status row
+            pat = lambda code: m.vram(0x800 + code * 8, 8)
+            # the Italian set: [ is a degree sign, { an a with grave (as the menus' font)
+            self.assertEqual(pat(0x7B), bytes(font[133 * 8:133 * 8 + 8]))
+            self.assertEqual(pat(0x5B), bytes(font[248 * 8:248 * 8 + 8]))
+            hang_up(m, wait_vd)
+            self.assertEqual(pat(0x7B), bytes(font[0x7B * 8:0x7B * 8 + 8]))   # the menus' font back
 
     def test_old_firmware(self):
         """the firmware of main (no terminal commands): the ROM says so"""

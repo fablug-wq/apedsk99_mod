@@ -1,21 +1,16 @@
-* text_it.a99 - APEDSK TERMINAL: testi di rubrica e opzioni in italiano (-D ITALIAN)
-MTITLE TEXT ' APEDSK TERMINAL 1.0'
+* text_it.a99 - APEDSK TERMINAL: testi della lista delle BBS e delle opzioni in
+* italiano (-D ITALIAN); il popup e i tasti della lista sono in inglese (menu.a99)
+MTITLE TEXT ' APEDSK TERMINAL 1.1'
        BYTE 0
-MQUIT  TEXT 'F= ESCI'
-       BYTE 0
-MTITLO TEXT ' APEDSK TERMINAL 1.0 '
+MTITLO TEXT ' APEDSK TERMINAL 1.1 '
        BYTE >FA
        TEXT ' OPZIONI'
        BYTE 0
-MBOOK  TEXT 'RUBRICA'
+MBOOK  TEXT 'LISTA DELLE BBS'
        BYTE 0
-MADDR  TEXT 'OPPURE SCRIVI HOST[:PORTA]'
+MNONE  TEXT 'Vuota: N per una BBS nuova, L carica.'
        BYTE 0
-MKEYS1 TEXT 'FCTN-E/X SCEGLI ENTER CHIAMA F8 NUOVA'
-       BYTE 0
-MKEYS2 TEXT 'F3 CANC. F5 CARICA F6 SALVA F9 OPZIONI'
-       BYTE 0
-MKEYS3 TEXT '1-6 CAMBIA  F9 RUBRICA'
+MKEYS3 TEXT '1-3 CAMBIA  F9 INDIETRO'
        BYTE 0
 MKEYS4 TEXT 'UN TASTO PER TORNARE AL MENU'
        BYTE 0
@@ -23,13 +18,7 @@ MOPT1  TEXT '1  Palette ...........'
        BYTE 0
 MOPT2  TEXT '2  Riga di stato .....'
        BYTE 0
-MOPT3  TEXT '3  Eco locale ........'
-       BYTE 0
-MOPT4  TEXT '4  ENTER manda .......'
-       BYTE 0
-MOPT5  TEXT '5  Colonne ...........'
-       BYTE 0
-MOPT6  TEXT '6  Colori ANSI .......'
+MOPT3  TEXT '3  Colori ANSI .......'
        BYTE 0
 MF18Y  TEXT 'F18A: 80 colonne e colori.'
        BYTE 0
@@ -47,25 +36,11 @@ MFW2   TEXT 'Serve il firmware del branch'
        BYTE 0
 MFW3   TEXT 'bbs-terminal (comandi >70->73).'
        BYTE 0
-MCONN  TEXT 'Connessione a '
-       BYTE 0
-MDOTS  TEXT '...'
-       BYTE 0
-MNOCON TEXT 'Connessione fallita.'
-       BYTE 0
-MNAME  TEXT 'NOME:'
-       BYTE 0
-MPORT  TEXT 'PORTA:'
-       BYTE 0
-MPDEF  TEXT '(default=23)'
-       BYTE 0
 MLOAD  TEXT 'FILE:'
        BYTE 0
 MSAVE  TEXT 'FILE:'
        BYTE 0
-MFULL  TEXT 'Rubrica piena (9 voci).'
-       BYTE 0
-MADDED TEXT 'Aggiunta. F6 salva il file.'
+MADDED TEXT 'Nella lista. S salva il file.'
        BYTE 0
 MLOADD TEXT 'Caricato.'
        BYTE 0
@@ -74,31 +49,14 @@ MSAVED TEXT 'Salvato.'
 MDSKER TEXT 'Errore del disco.'
        BYTE 0
 MEMPTY BYTE 0
-MDELQ  TEXT 'Cancellare quale voce (1-9)?'
-       BYTE 0
-MDELD  TEXT 'Voce cancellata. F6 salva il file.'
+MDELD  TEXT 'Tolta. S salva il file.'
        BYTE 0
 MYES   TEXT 'SI            '
        BYTE 0
 MNO    TEXT 'NO            '
        BYTE 0
-MAUTO  TEXT 'AUTO          '
-       BYTE 0
-MCR    TEXT 'CR            '
-       BYTE 0
-MCRLF  TEXT 'CR LF         '
-       BYTE 0
-MC40   TEXT '40            '
-       BYTE 0
-MC64   TEXT '64            '
-       BYTE 0
-MC80   TEXT '80 (F18A)     '
-       BYTE 0
        EVEN
 YNNAM  DATA MNO,MYES
-ECHNAM DATA MAUTO,MYES,MNO
-CRNAM  DATA MCR,MCRLF
-COLNAM DATA MC40,MC64,MC80
 PALNAM DATA PNM0,PNM1,PNM2
 PNM0   TEXT 'BIANCO SU BLU '
        BYTE 0

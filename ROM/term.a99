@@ -1,6 +1,7 @@
 ********************************************************************************
-* term.a99 - APEDSK TERMINAL, bank 1: the terminal (telnet, ANSI, the screen in
-* 40, 64 or 80 columns); the file transfers are in xmodem.a99
+* term.a99 - APEDSK TERMINAL, bank 1: the terminal (telnet or raw TCP, ANSI,
+* the screen in 40, 64 or 80 columns; PETSCII in pet.a99, Viewdata in
+* special.a99 of bank 3); the file transfers are in xmodem.a99 (bank 3)
 ********************************************************************************
 ********************************************************************************
 * terminal
@@ -18,30 +19,71 @@ TERM   LI   R10,STACK
        CLR  @SECS
        CLR  @SRVECH
        CLR  @ATDEP
+       CLR  @PREV
+       CLR  @PLOWER
+       CLR  @VDESC
+       CLR  @CURVIS
        BL   @SGR0
        MOV  @PALV,@DEFATR
-       LI   R0,24
-       S    @STATL,R0
+       MOV  @STATL,@SSTAT
+       MOV  @TYPEM,R0                 * PETSCII and Viewdata without the F18A:
+       JEQ  TI0                       * 24 rows, no status row
+       MOV  @COLM,R0
+       JNE  TI0
+       CLR  @SSTAT
+TI0    LI   R0,24
+       S    @SSTAT,R0
        MOV  R0,@ROWS
        LI   R0,23
        MOV  R0,@SROWN
-       MOV  @COLM,R0
+       MOV  @TYPEM,R1                 * the status row: the type, the size
+       SLA  R1,1
+       MOV  @TYPNAM(R1),@SANSI
+       MOV  @TYPEM,R0                 * PETSCII and Viewdata: the menus' font kept
+       JEQ  TI0A                      * in the 32K, their font made from it
+       LI   R0,PATTAB
+       LI   R1,FONTSV
+       LI   R2,2048
+       BL   @VMBR
+TI0A   MOV  @COLM,R0
        JEQ  TI40
        DEC  R0
        JEQ  TI64
-       LI   R0,80                     * 80 columns (F18A): 25 rows, status row 25
+       DEC  R0
+       JEQ  TI80A
+       LI   R0,40                     * 40 columns with colours (F18A): PETSCII
+       MOV  R0,@COLS                  * 25 rows, Viewdata 24; the status row next
+       MOV  R0,@ROWB
+       LI   R0,24
+       MOV  @TYPEM,R1
+       DEC  R1
+       JNE  TI3A
+       INC  R0
+TI3A   MOV  R0,@ROWS
+       MOV  R0,@SROWN
+       LI   R0,STP40
+       JMP  TI80B
+TI80A  LI   R0,80                     * 80 columns (F18A): 25 rows, status row 25
        MOV  R0,@COLS
        MOV  R0,@ROWB
-       LI   R0,>2000
-       MOV  R0,@FILLB
        LI   R0,25
        MOV  R0,@ROWS
        MOV  R0,@SROWN
-       LI   R0,STP80
-       MOV  R0,@STP
        LI   R0,MANS80
        MOV  R0,@SANSI
-       MOV  @COLR,R0
+       LI   R0,STP80
+TI80B  MOV  R0,@STP
+       LI   R0,>2000
+       MOV  R0,@FILLB
+       MOV  @TYPEM,R1                 * PETSCII: light grey on black for the
+       JEQ  TI80C                     * status row, Viewdata: white
+       LI   R0,>00F0
+       DEC  R1
+       JEQ  TI80D
+       LI   R0,>0070
+TI80D  MOV  R0,@DEFATR
+       JMP  TI80
+TI80C  MOV  @COLR,R0
        JEQ  TI80
        LI   R0,>0070                  * colours: light grey on black
        MOV  R0,@DEFATR
@@ -54,9 +96,11 @@ TI40   LI   R0,40                     * 40 columns: text mode, as the menus left
        MOV  R0,@FILLB
        LI   R0,STP40
        MOV  R0,@STP
+       MOV  @TYPEM,R0
+       JNE  TI40A
        LI   R0,MANS40
        MOV  R0,@SANSI
-       BL   @CLS
+TI40A  BL   @CLS
        JMP  TI2
 TI64   LI   R0,64                     * 64 columns: bitmap mode, 4 x 8 cells
        MOV  R0,@COLS
@@ -74,7 +118,13 @@ TI64   LI   R0,64                     * 64 columns: bitmap mode, 4 x 8 cells
        LI   R4,>6002
        BL   @BKCOPY
        BL   @BMINIT
-TI2    BL   @MKATTR
+TI2    MOV  @TYPEM,R0                 * PETSCII, Viewdata: the font, the colours
+       JEQ  TI2A
+       BL   @FAR3
+       DATA SPINIT
+       JMP  TI2B
+TI2A   BL   @MKATTR
+TI2B
        BL   @STATUS
 
 TLOOP  BL   @KEY
@@ -116,12 +166,42 @@ TL5    CLR  R1
        MOV  R4,*R10
        DECT R10
        MOV  R5,*R10
-       BL   @TNBYTE
+       BL   @RXBYTE
        MOV  *R10+,R5
        MOV  *R10+,R4
        DEC  R5
        JNE  TL5
+       BL   @VDDRAW
        JMP  TLOOP
+
+* a received byte: telnet first, unless the connection is raw TCP
+RXBYTE MOV  @PROTM,R0
+       JNE  DECODE
+       B    @TNBYTE
+* a byte for the screen: ANSI, PETSCII or Viewdata
+DECODE MOV  @TYPEM,R0
+       JNE  DE1
+       B    @ANSI
+DE1    DEC  R0
+       JNE  DE2
+       B    @PET
+DE2    DECT R10
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA VDBYTE
+       MOV  *R10+,R11
+       B    *R11
+* Viewdata: the rows that changed, drawn again
+VDDRAW MOV  @TYPEM,R0
+       CI   R0,2
+       JEQ  VDD1
+       B    *R11
+VDD1   DECT R10
+       MOV  R11,*R10
+       BL   @FAR3
+       DATA VDFLSH
+       MOV  *R10+,R11
+       B    *R11
 
 * the BBS hung up / a bad answer / we hang up
 TCLOSD LI   R1,MCLOSD
@@ -132,15 +212,11 @@ TEND   BL   @CUROFF
        BL   @WKEY
 THANG  LI   R0,>7300
        BL   @NETCMD
-       MOV  @COLM,R0                  * 80 columns: the F18A back as it was
+       MOV  @COLM,R0                  * F18A modes: the F18A back as it was
        CI   R0,2
-       JNE  TH9
+       JL   TH9
        BL   @F80OFF
 TH9    B    @GOBOOK
-* FCTN-= or Q: hang up, then the F18A reset and the title screen (bank 0)
-TQUIT  LI   R0,>7300
-       BL   @NETCMD
-       B    @GOQUIT
 
 * the message R1 alone on the status row
 SRMSG  DECT R10
@@ -160,38 +236,44 @@ SRMSG  DECT R10
        MOV  *R10+,R11
        B    *R11
 
-* wait for a key
-WKEY   MOV  R11,R9
-WK1    BL   @KEY
-       MOV  R0,R0
-       JEQ  WK1
-       B    *R9
-
-* the status row in the default colours, not inverse (they nest)
-ATNORM MOV  @ATDEP,R0
-       JNE  AN9
-       MOV  @INVM,@SVINV
-       MOV  @CATTR,@SVATR
-       CLR  @INVM
-       MOV  @DEFATR,@CATTR
-AN9    INC  @ATDEP
-       B    *R11
-ATREST DEC  @ATDEP
-       JNE  AR9
-       MOV  @SVINV,@INVM
-       MOV  @SVATR,@CATTR
-AR9    B    *R11
-
 * a key in the terminal -> what it sends; R0 = 1: hang up
 TKEY   DECT R10
        MOV  R11,*R10
        MOV  R0,R1
-       CI   R1,K.QUIT
-       JEQ  TQUIT
        CI   R1,K.BACK
-       JNE  TK1
+       JNE  TK0
        BL   @TMENU
-       JMP  TK9
+       B    @TK9
+TK0    MOV  @TYPEM,R0                 * PETSCII and Viewdata: their keys
+       JEQ  TK1
+       LI   R2,PKEYS
+       DEC  R0
+       JEQ  TKT
+       LI   R2,VKEYS
+TKT    MOV  *R2+,R0                   * (TI key, code sent) pairs
+       JEQ  TKL
+       MOV  *R2+,R3
+       C    R0,R1
+       JNE  TKT
+       MOV  R3,R1
+       JMP  TKSEND
+TKL    MOV  @TYPEM,R0                 * PETSCII: the letters as on the C64
+       DEC  R0
+       JNE  TK6
+       CI   R1,'a'
+       JL   TKL1
+       CI   R1,'z'
+       JH   TK6
+       AI   R1,-32
+       JMP  TKSEND
+TKL1   CI   R1,'A'
+       JL   TK6
+       CI   R1,'Z'
+       JH   TK6
+       MOV  @PLOWER,R0                * in the lower-case set: shifted
+       JEQ  TKSEND
+       AI   R1,128
+       JMP  TKSEND
 TK1    CI   R1,K.ENTR
        JEQ  TKSEND
        CI   R1,K.LEFT
@@ -238,6 +320,8 @@ TKCSI  DECT R10
        BL   @TXPUT
        JMP  TKS9
 TKSEND BL   @TXPUT
+       MOV  @TYPEM,R0                 * ANSI: CR LF if asked
+       JNE  TKS2
        CI   R1,13
        JNE  TKS2
        MOV  @CRLF,R0
@@ -252,7 +336,12 @@ TKS2   BL   @LECHO
        MOV  R1,*R10
        BL   @CUROFF
        MOV  *R10+,R1
-       CI   R1,13
+       MOV  @TYPEM,R0                 * PETSCII, Viewdata: through their decoder
+       JEQ  TKS2A
+       BL   @DECODE
+       BL   @VDDRAW
+       JMP  TKS9
+TKS2A  CI   R1,13
        JNE  TKS3
        BL   @CTRL
        LI   R1,10
@@ -272,6 +361,11 @@ TKS5   BL   @CTRL
 TKS9   CLR  R0
 TK9    MOV  *R10+,R11
        B    *R11
+* PETSCII: ENTER, DEL (FCTN-S and FCTN-1), INST (FCTN-2), the arrows, CLR
+* (FCTN-4), HOME (FCTN-5); Viewdata: ENTER and # are _ (the # of Prestel)
+PKEYS  DATA K.ENTR,13,K.LEFT,20,K.DEL,20,K.INS,148,K.RGHT,29,K.UP,145
+       DATA K.DOWN,17,K.CLR,147,K.BEGN,19,0
+VKEYS  DATA K.ENTR,>5F,'#',>5F,K.LEFT,8,K.RGHT,9,K.DOWN,10,K.UP,11,0
 
 * local echo? R0 = 1 yes: ECHOM 1 (on), or 0 (AUTO) while the server does not echo
 LECHO  MOV  @ECHOM,R0
@@ -299,18 +393,16 @@ TMENU  DECT R10
        JNE  TM1
        LI   R0,1
        JMP  TM9
-TM1    CI   R0,'Q'
-       JNE  TM1D
-       B    @TQUIT
-TM1D
-       CI   R0,'D'
+TM1    CI   R0,'D'
        JNE  TM1U
-       BL   @XDOWN
+       BL   @FAR3
+       DATA XDOWN
        JMP  TM2
 TM1U   CI   R0,'U'
        JNE  TM2
-       BL   @XUP
-TM2    MOV  @STATL,R0                 * the status row back, or the row blank
+       BL   @FAR3
+       DATA XUP
+TM2    MOV  @SSTAT,R0                 * the status row back, or the row blank
        JNE  TM3
        BL   @ATNORM
        MOV  @SROWN,R5
@@ -323,7 +415,7 @@ TM9    MOV  *R10+,R11
        B    *R11
 
 * the status row: host, ANSI COLSxROWS, time, FCTN-9 (columns from STP)
-STATUS MOV  @STATL,R0
+STATUS MOV  @SSTAT,R0
        JNE  ST1
        B    *R11
 ST1    DECT R10
@@ -357,7 +449,7 @@ ST1    DECT R10
        MOV  *R10+,R11
        B    *R11
 
-STTIME MOV  @STATL,R0
+STTIME MOV  @SSTAT,R0
        JNE  SM1
        B    *R11
 SM1    DECT R10
@@ -426,13 +518,13 @@ TNJMP  DATA TN0,TN1,TN2,TN3,TN4
 
 TN0    CI   R1,>FF
        JEQ  TN0A
-       B    @ANSI
+       B    @DECODE
 TN0A   INC  @TST
        B    *R11
 TN1    CI   R1,>FF
        JNE  TN1A
        CLR  @TST
-       B    @ANSI
+       B    @DECODE
 TN1A   CI   R1,>FB
        JL   TN1B
        MOV  R1,@TVERB
@@ -535,7 +627,9 @@ TN4A   CLR  @TST
        JNE  TN4X
        CB   @SBBUF+1,@B1
        JNE  TN4X
-       LI   R3,TTYPE
+       MOV  @TYPEM,R3
+       SLA  R3,1
+       MOV  @TTYPES(R3),R3
        B    @TXSTR
 TN4X   B    *R11
 
@@ -1001,7 +1095,7 @@ SCROLL DECT R10
        BL   @SCRL1
        MOV  @COLM,R0
        CI   R0,2
-       JNE  SC8
+       JL   SC8
        LI   R6,ATR80
        BL   @SCRL1
 SC8    MOV  @ROWS,R5
@@ -1036,14 +1130,37 @@ SC9    MOV  *R10+,R11
        B    *R11
 
 * character R1 (low byte) at row R5, column R6; keeps R5, R6
-PUTAT  MOV  @COLM,R0
+* (the status row and its messages in PETSCII and Viewdata: ASCII made into
+* their codes, the codes above 127 a space)
+PUTAT  MOV  @ATDEP,R0
+       JEQ  PTA9
+       MOV  @TYPEM,R0
+       JEQ  PTA9
+       CI   R1,128
+       JL   PTA1
+       LI   R1,32
+PTA1   DEC  R0
+       JNE  PTA9
+       CI   R1,'a'                    * PETSCII screen codes: a-z 1-26
+       JL   PTA2
+       AI   R1,-96
+       JMP  PTA9
+PTA2   CI   R1,64                     * @ A-Z [ ] ... 0-31, A-Z 65-90 in the
+       JL   PTA9                      * lower-case set
+       MOV  @PLOWER,R0
+       JEQ  PTA3
+       CI   R1,'A'
+       JL   PTA3
+       CI   R1,'Z'
+       JLE  PTA9
+PTA3   AI   R1,-64
+PTA9   MOV  @COLM,R0
        JEQ  PT40
        DEC  R0
        JEQ  BPUT
-       MOV  R11,R7                    * 80 columns: the character and its colour
+       MOV  R11,R7                    * F18A: the character and its colour
        MOV  R5,R3
-       LI   R0,80
-       MPY  R0,R3
+       MPY  @ROWB,R3
        A    R6,R4
        MOV  R4,R0
        BL   @VWA
@@ -1190,9 +1307,23 @@ CURSHW MOV  @CURON,R0
        MOV  R4,R0
        MOV  R0,@CURAD
        BL   @VRA
-       MOVB @VDPRD,@CURCH
-       MOV  @CURAD,R0
-       LI   R1,>DB00
+       MOVB @VDPRD,R1
+       MOVB R1,@CURCH
+       MOV  @TYPEM,R2                 * the cursor: a block, in PETSCII the
+       JEQ  CS1                       * character in reverse, in Viewdata a
+       DEC  R2                        * block if the BBS turned it on
+       JNE  CS0
+       LI   R2,>8000
+       XOR  R2,R1
+       JMP  CS1A
+CS0    MOV  @CURVIS,R2
+       JNE  CS0A
+       MOV  *R10+,R11
+       B    *R11
+CS0A   LI   R1,>0100
+       JMP  CS1A
+CS1    LI   R1,>DB00
+CS1A   MOV  @CURAD,R0
        BL   @VSBW
        JMP  CS3
 CS2    BL   @BINV
@@ -1282,11 +1413,22 @@ FI1    LI   R0,PATTAB
        LI   R0,>F000
        MOVB R0,@>83D4                * KSCAN restores VDP R1 from here
        LI   R3,F80REG
+       MOV  @COLM,R0
+       CI   R0,3
+       JNE  FI2
+       LI   R3,F40REG
 FI2    MOV  *R3+,R0
        JEQ  FI3
        BL   @VWTR
        JMP  FI2
-FI3    MOV  @COLR,R0
+FI3    MOV  @TYPEM,R0                 * PETSCII, Viewdata: their palettes (bank 3)
+       JEQ  FI3A
+       LI   R0,>0700
+       BL   @VWTR
+       BL   @FAR3
+       DATA SPPAL
+       JMP  FI5A
+FI3A   MOV  @COLR,R0
        JEQ  FI4
        LI   R1,PALCGA                 * the 16 ANSI colours, black border
        BL   @PALSET
@@ -1295,7 +1437,7 @@ FI3    MOV  @COLR,R0
 FI4    MOV  @PALV,R0
        AI   R0,>0700
 FI5    BL   @VWTR
-       CLR  R0
+FI5A   CLR  R0
        LI   R1,>2000
        LI   R2,2400
        BL   @VFILL
@@ -1307,11 +1449,16 @@ FI5    BL   @VWTR
        MOV  *R10+,R11
        B    *R11
 F80REG DATA >391C,>391C,>0004,>01F0,>0200,>03A0,>0404,>3140,>3202,0
+F40REG DATA >391C,>391C,>01F0,>0200,>03A0,>0404,>3140,>3202,0
+* (R0 stays 0, as the menus left it: a 0 word would end the list)
 * back: the palette of the 9918, the registers reset (and locked)
 F80OFF DECT R10
        MOV  R11,*R10
+       MOV  @TYPEM,R0
+       JNE  FO0
        MOV  @COLR,R0
        JEQ  FO1
+FO0
        LI   R1,PALTMS
        BL   @PALSET
 FO1    LI   R0,>3280
@@ -1339,57 +1486,6 @@ PALTMS BYTE >00,>00,>00,>00,>02,>C3,>05,>D6,>05,>4F,>07,>6F,>0D,>54,>04,>EF
 ********************************************************************************
 * the network commands of the terminal
 ********************************************************************************
-* the bytes waiting in TXBUF -> SEND, 31 at a time
-TXFLSH MOV  @TXN,R2
-       JNE  TF0
-       B    *R11
-TF0    DECT R10
-       MOV  R11,*R10
-       LI   R1,TXBUF
-TF1    MOV  R2,R3
-       CI   R3,31
-       JLE  TF2
-       LI   R3,31
-TF2    S    R3,R2
-       MOV  R3,R4
-       SWPB R4
-       MOVB R4,@CALLBF
-       LI   R5,CALLBF+1
-TF3    MOVB *R1+,*R5+
-       DEC  R3
-       JNE  TF3
-       LI   R0,>7100
-       BL   @NETCMD
-       MOV  R2,R2
-       JNE  TF1
-       CLR  @TXN
-       MOV  *R10+,R11
-       B    *R11
-
-* R1 = byte -> TXBUF (keeps R1)
-TXPUT  MOV  @TXN,R2
-       CI   R2,64
-       JHE  TP9
-       SWPB R1
-       MOVB R1,@TXBUF(R2)
-       SWPB R1
-       INC  @TXN
-TP9    B    *R11
-
-* R3 = string (length byte first) -> TXBUF
-TXSTR  DECT R10
-       MOV  R11,*R10
-       MOVB *R3+,R5
-       SRL  R5,8
-TS1    CLR  R1
-       MOVB *R3+,R1
-       SWPB R1
-       BL   @TXPUT
-       DEC  R5
-       JNE  TS1
-       MOV  *R10+,R11
-       B    *R11
-
 * R1 = 0-999 in decimal -> TXBUF
 TXDEC  DECT R10
        MOV  R11,*R10
@@ -1417,6 +1513,12 @@ COLON  TEXT ':'
 TTYPE  BYTE 10,>FF,>FA,24,0
        TEXT 'ANSI'
        BYTE >FF,>F0
+TTYPP  BYTE 13,>FF,>FA,24,0
+       TEXT 'PETSCII'
+       BYTE >FF,>F0
+TTYPV  BYTE 14,>FF,>FA,24,0
+       TEXT 'VIEWDATA'
+       BYTE >FF,>F0
 NAWS   BYTE 4,>FF,>FA,31,0
        EVEN
 * status row: host length, then the columns of host... ANSI, time, F9
@@ -1431,7 +1533,13 @@ MANS80 TEXT 'ANSI 80x25'
        BYTE 0
 MF9    TEXT 'F9 MENU'
        BYTE 0
+MPET   TEXT 'PETSCII'
+       BYTE 0
+MVDT   TEXT 'VIEWDATA'
+       BYTE 0
        EVEN
+TTYPES DATA TTYPE,TTYPP,TTYPV
+TYPNAM DATA MANS40,MPET,MVDT
 
        .ifdef ITALIAN
        COPY "term_it.a99"

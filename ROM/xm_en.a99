@@ -1,0 +1,22 @@
+* xm_en.a99 - APEDSK TERMINAL, bank 1: the texts of the file transfers (English, the default)
+MXDN   TEXT ' DOWNLOAD TO:'
+       BYTE 0
+MXUP   TEXT ' UPLOAD FILE:'
+       BYTE 0
+MXREP  TEXT ' The file is there. Replace it? Y/N'
+       BYTE 0
+MXRUN  TEXT ' XMODEM  F9=STOP   BLOCKS:'
+       BYTE 0
+MXOK   TEXT ' Done. Any key.     BLOCKS:'
+       BYTE 0
+MXFAIL TEXT ' Failed. Any key.   BLOCKS:'
+       BYTE 0
+MXCAN  TEXT ' Cancelled. Any key.'
+       BYTE 0
+MXDSK  TEXT ' Disk error. Any key.'
+       BYTE 0
+MXNF   TEXT ' File not found. Any key.'
+       BYTE 0
+MXBADN TEXT ' The name: DSKn.NAME. Any key.'
+       BYTE 0
+       EVEN

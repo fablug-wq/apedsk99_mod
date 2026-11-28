@@ -80,7 +80,7 @@ class Rig:
         fake = os.path.join(HARNESS, "fake_bbs.py")
         self.bbs = subprocess.Popen([sys.executable, fake, str(BBS_PORT)], cwd=self.dir,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.raw = subprocess.Popen([sys.executable, fake, str(RAW_PORT), "127.0.0.1", "raw"],
+        self.raw = subprocess.Popen([sys.executable, fake, str(RAW_PORT), "127.0.0.1", "raw"], cwd=self.dir,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for port in (BBS_PORT, RAW_PORT):
             for _ in range(50):

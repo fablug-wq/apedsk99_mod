@@ -1,0 +1,484 @@
+********************************************************************************
+* special.a99 - APEDSK TERMINAL, bank 3: what PETSCII and Viewdata need besides
+* the terminal of bank 1: their fonts, their palettes, the Viewdata page
+*
+* The fonts are made from the menus' font (kept at FONTSV by TERM) and the
+* glyphs of special.py, at PATBAS: >0800 in text mode, >2000 on the F18A.
+*
+* Viewdata (Prestel): the page is kept as received in VDBUF, 40 x 24 bytes:
+* >20->7F characters, >00->1F the serial attributes (ESC and a letter, or
+* >80->9F). A row that changes is drawn again whole (VDFLSH, after each block
+* received), as the attributes act from where they are to the end of the row:
+* colours of letters and of mosaics, background, contiguous / separated,
+* hold, conceal. Double height and flashing are shown as normal text.
+********************************************************************************
+VMOS   EQU  V+>44A                    * Viewdata, drawing a row: mosaics
+VSEP   EQU  V+>44C                    * separated
+VHOLD  EQU  V+>44E
+VHELD  EQU  V+>450                    * the held mosaic
+VCONC  EQU  V+>452                    * conceal
+
+* at the start of a PETSCII or Viewdata session (TERM, bank 1)
+SPINIT DECT R10
+       MOV  R11,*R10
+       LI   R0,PATTAB
+       MOV  @COLM,R1
+       JEQ  SI1
+       LI   R0,PAT80
+SI1    MOV  R0,@PATBAS
+       MOV  @TYPEM,R0
+       DEC  R0
+       JNE  SI2
+       LI   R0,14                     * PETSCII: light blue, the C64's own
+       MOV  R0,@PCOLR
+       LI   R0,>00E0
+       MOV  R0,@CATTR
+       BL   @PFONT
+       JMP  SI9
+SI2    LI   R0,>0070                  * Viewdata: white on black, a blank page
+       MOV  R0,@CATTR
+       BL   @VDFONT
+       BL   @VDCLR
+       BL   @VDFLSH
+SI9    MOV  *R10+,R11
+       B    *R11
+
+* the F18A palette of PETSCII (the C64's colours) or of Viewdata (8 colours)
+SPPAL  DECT R10
+       MOV  R11,*R10
+       LI   R0,>2FC0
+       BL   @VWTR
+       LI   R1,PALC64
+       MOV  @TYPEM,R0
+       DEC  R0
+       JEQ  SPP1
+       LI   R1,PALVDT
+SPP1    LI   R2,32
+SPP2    MOVB *R1+,@VDPWD
+       DEC  R2
+       JNE  SPP2
+       LI   R0,>2F00
+       BL   @VWTR
+       MOV  *R10+,R11
+       B    *R11
+PALC64 BYTE >00,>00,>0F,>FF,>08,>33,>06,>BB,>08,>49,>05,>A4,>04,>38,>0B,>C7
+       BYTE >08,>52,>05,>40,>0B,>66,>05,>55,>08,>88,>09,>E8,>07,>6C,>0A,>AA
+PALVDT BYTE >00,>00,>0F,>00,>00,>F0,>0F,>F0,>00,>0F,>0F,>0F,>00,>FF,>0F,>FF
+       BYTE >00,>00,>0F,>00,>00,>F0,>0F,>F0,>00,>0F,>0F,>0F,>00,>FF,>0F,>FF
+
+********************************************************************************
+* PETSCII: the 256 patterns of the set PLOWER (0 upper case and graphics, else
+* lower and upper case): screen codes 0-127, then the same in reverse
+********************************************************************************
+PFONT  DECT R10
+       MOV  R11,*R10
+       CLR  R5                        * the screen code
+PFN1    CI   R5,>40
+       JHE  PFN4
+       MOVB @PTXT(R5),R0              * 0-63: letters, digits, signs
+       SRL  R0,8
+       CI   R0,2
+       JH   PFN2
+       MOV  R0,R6                     * 1, 2: the arrows
+       AI   R6,63
+       JMP  PFNG
+PFN2    MOV  @PLOWER,R2
+       JEQ  PFN3
+       CI   R5,1
+       JL   PFN3
+       CI   R5,26
+       JH   PFN3
+       AI   R0,32                     * the lower-case set: a-z
+PFN3    SLA  R0,3
+       AI   R0,FONTSV
+       MOV  R0,R3
+       JMP  PFN8
+PFN4    MOV  R5,R6
+       AI   R6,-64
+       MOV  @PLOWER,R2
+       JEQ  PFNG
+       CI   R5,>41                    * the lower-case set: A-Z at 65-90,
+       JL   PFN6                       * four graphics of its own
+       CI   R5,>5A
+       JH   PFN6
+       MOV  R5,R0
+       JMP  PFN3
+PFN6    LI   R2,PLOWOV
+PFN7    MOV  *R2+,R0
+       JEQ  PFNG
+       MOV  *R2+,R3
+       C    R0,R5
+       JNE  PFN7
+       MOV  R3,R6
+PFNG    SLA  R6,3
+       AI   R6,PGFX
+       MOV  R6,R3
+PFN8    MOV  R5,R0                     * R3: the 8 bytes
+       SLA  R0,3
+       A    @PATBAS,R0
+       MOV  R3,R1
+       LI   R2,8
+       BL   @VMBW
+       LI   R2,BTMP                   * and in reverse, 128 codes on
+       LI   R4,4
+PFN9    MOV  *R3+,R0
+       INV  R0
+       MOV  R0,*R2+
+       DEC  R4
+       JNE  PFN9
+       MOV  R5,R0
+       AI   R0,128
+       SLA  R0,3
+       A    @PATBAS,R0
+       LI   R1,BTMP
+       LI   R2,8
+       BL   @VMBW
+       INC  R5
+       CI   R5,128
+       JL   PFN1
+       MOV  *R10+,R11
+       B    *R11
+
+********************************************************************************
+* Viewdata: the patterns. 0 blank, 1 a block (the cursor), >20->7F the
+* characters (UK, or Italian as Televideo), >80->BF the contiguous mosaics,
+* >C0->FF the separated ones
+********************************************************************************
+VDFONT DECT R10
+       MOV  R11,*R10
+       MOV  @PATBAS,R0
+       CLR  R1
+       LI   R2,256
+       BL   @VFILL
+       MOV  @PATBAS,R0
+       AI   R0,8
+       LI   R1,>FC00
+       LI   R2,8
+       BL   @VFILL
+       LI   R5,>20                    * the characters
+VFN1    MOV  R5,R0
+       LI   R2,VDUK
+       MOV  @VDCHS,R1
+       JEQ  VFN2
+       LI   R2,VDIT
+VFN2    MOV  *R2+,R1                   * (code, font code or glyph < 32)
+       JEQ  VFN4
+       MOV  *R2+,R3
+       C    R1,R5
+       JNE  VFN2
+       MOV  R3,R0
+       CI   R0,32
+       JHE  VFN4
+       SLA  R0,3
+       AI   R0,VGLY
+       MOV  R0,R1
+       JMP  VFN5
+VFN4    SLA  R0,3
+       AI   R0,FONTSV
+       MOV  R0,R1
+VFN5    MOV  R5,R0
+       SLA  R0,3
+       A    @PATBAS,R0
+       LI   R2,8
+       BL   @VMBW
+       INC  R5
+       CI   R5,>80
+       JL   VFN1
+       CLR  R5                        * the mosaics: bit 0 top left, 1 top
+VM1    CLR  R6                        * right, 2 and 3 the middle, 4 and 5
+VM2    MOVB @MBAND(R6),R0             * the bottom; rows 0-2, 3-5, 6-7
+       SRL  R0,8
+       MOV  R5,R7
+       MOV  R0,R0
+       JEQ  VM3
+       SRL  R7,0
+VM3    CLR  R1                        * contiguous
+       CLR  R2                        * separated
+       SRL  R7,1
+       JNC  VM4
+       LI   R1,>E000
+       LI   R2,>C000
+VM4    SRL  R7,1
+       JNC  VM5
+       ORI  R1,>1C00
+       ORI  R2,>1800
+VM5    MOVB @MGAP(R6),R0
+       JEQ  VM6
+       CLR  R2
+VM6    MOVB R1,@BTMP(R6)
+       MOVB R2,@BTMP+8(R6)
+       INC  R6
+       CI   R6,8
+       JL   VM2
+       MOV  R5,R0
+       AI   R0,>80
+       SLA  R0,3
+       A    @PATBAS,R0
+       LI   R1,BTMP
+       LI   R2,8
+       BL   @VMBW
+       MOV  R5,R0
+       AI   R0,>C0
+       SLA  R0,3
+       A    @PATBAS,R0
+       LI   R1,BTMP+8
+       LI   R2,8
+       BL   @VMBW
+       INC  R5
+       CI   R5,64
+       JL   VM1
+       MOV  *R10+,R11
+       B    *R11
+
+********************************************************************************
+* Viewdata: a received byte R1 -> the page, the cursor (ROW, COL)
+********************************************************************************
+VDBYTE MOV  @VDESC,R0
+       JEQ  VB1
+       CLR  @VDESC                    * ESC @->_ : an attribute
+       CI   R1,>40
+       JL   VB9
+       CI   R1,>5F
+       JH   VB9
+       AI   R1,->40
+       JMP  VDPUT
+VB1    CI   R1,>80                    * >80->9F: an attribute too
+       JL   VB2
+       CI   R1,>9F
+       JH   VB1A
+       AI   R1,->80
+       JMP  VDPUT
+VB1A   ANDI R1,>7F                    * parity off
+VB2    CI   R1,>20
+       JHE  VDPUT
+       LI   R2,VDCTL
+VB3    MOV  *R2+,R0
+       JEQ  VB9
+       MOV  *R2+,R3
+       C    R0,R1
+       JNE  VB3
+       B    *R3
+VB9    B    *R11
+* R1 at the cursor, the cursor on (at the end of the row: the next one)
+VDPUT  MOV  @ROW,R3
+       LI   R0,40
+       MPY  R0,R3
+       A    @COL,R4
+       SWPB R1
+       MOVB R1,@VDBUF(R4)
+       MOV  @ROW,R2
+       MOVB @B1V,@VDDIRT(R2)
+VDRGHT INC  @COL
+       MOV  @COL,R0
+       CI   R0,40
+       JL   VB9
+       CLR  @COL
+VDDOWN INC  @ROW
+       MOV  @ROW,R0
+       CI   R0,24
+       JL   VB9
+       CLR  @ROW
+       B    *R11
+VDLEFT DEC  @COL
+       JGT  VB9
+       JEQ  VB9
+       LI   R0,39
+       MOV  R0,@COL
+VDUP   DEC  @ROW
+       JGT  VB9
+       JEQ  VB9
+       LI   R0,23
+       MOV  R0,@ROW
+       B    *R11
+VDCR   CLR  @COL
+       B    *R11
+VDHOME CLR  @ROW
+       CLR  @COL
+       B    *R11
+VDCON  SETO @CURVIS
+       B    *R11
+VDCOFF CLR  @CURVIS
+       B    *R11
+VDESC1 SETO @VDESC
+       B    *R11
+* FF: a blank page, the cursor at home
+VDCLR  CLR  @ROW
+       CLR  @COL
+       LI   R0,VDBUF
+       LI   R1,>2020
+       LI   R2,480
+VC1    MOV  R1,*R0+
+       DEC  R2
+       JNE  VC1
+       LI   R0,VDDIRT
+       LI   R1,>0101
+       LI   R2,12
+VC2    MOV  R1,*R0+
+       DEC  R2
+       JNE  VC2
+       B    *R11
+VDCTL  DATA 8,VDLEFT,9,VDRGHT,10,VDDOWN,11,VDUP,12,VDCLR,13,VDCR
+       DATA 17,VDCON,20,VDCOFF,27,VDESC1,30,VDHOME,0
+
+********************************************************************************
+* Viewdata: the rows marked in VDDIRT drawn again: the names, and on the F18A
+* the colour of each position (foreground, background)
+********************************************************************************
+VDFLSH DECT R10
+       MOV  R11,*R10
+       CLR  R5                        * the row
+VD1    MOVB @VDDIRT(R5),R0
+       JNE  VD1A
+       B    @VD8
+VD1A
+       CLR  R0
+       MOVB R0,@VDDIRT(R5)
+       MOV  R5,R3
+       LI   R0,40
+       MPY  R0,R3
+       MOV  R4,R9                     * the row's offset
+       AI   R4,VDBUF
+       LI   R3,SCRBUF                 * names to SCRBUF, colours to SCRBUF+40
+       LI   R6,7                      * white
+       CLR  R7                        * on black
+       CLR  @VMOS
+       CLR  @VSEP
+       CLR  @VHOLD
+       CLR  @VCONC
+       LI   R0,>2000
+       MOV  R0,@VHELD
+VD2    CLR  R1
+       MOVB *R4+,R1
+       SWPB R1
+       CI   R1,>20
+       JHE  VD5
+       LI   R2,VDSETA                 * an attribute: those that act at once
+VD3    MOV  *R2+,R0
+       JEQ  VD4
+       MOV  *R2+,R12
+       C    R0,R1
+       JNE  VD3
+       BL   *R12
+VD4    LI   R0,>2000                  * shown as a space, or the held mosaic
+       MOV  @VHOLD,R2
+       JEQ  VD4A
+       MOV  @VMOS,R2
+       JEQ  VD4A
+       MOV  @VHELD,R0
+VD4A   BL   @VDOUT
+       CI   R1,7                      * those that act after
+       JH   VD4B
+       MOV  R1,R6
+       MOV  @VMOS,R0
+       JEQ  VD4C
+       LI   R0,>2000
+       MOV  R0,@VHELD
+VD4C   CLR  @VMOS
+       CLR  @VCONC
+       JMP  VD7
+VD4B   CI   R1,>10
+       JL   VD7
+       CI   R1,>17
+       JH   VD4D
+       MOV  R1,R6
+       AI   R6,->10
+       MOV  @VMOS,R0
+       JNE  VD4E
+       LI   R0,>2000
+       MOV  R0,@VHELD
+VD4E   SETO @VMOS
+       CLR  @VCONC
+       JMP  VD7
+VD4D   CI   R1,>1F
+       JNE  VD7
+       CLR  @VHOLD
+       JMP  VD7
+VD5    MOV  R1,R0                     * a character, or a mosaic
+       SWPB R0
+       MOV  @VMOS,R2
+       JEQ  VD6
+       CI   R1,>40
+       JL   VD5A
+       CI   R1,>60
+       JL   VD6                       * capitals: letters also among mosaics
+VD5A   MOV  R1,R0
+       ANDI R0,>1F
+       MOV  R1,R2
+       ANDI R2,>40
+       SRL  R2,1
+       SOC  R2,R0
+       AI   R0,>80
+       MOV  @VSEP,R2
+       JEQ  VD5B
+       AI   R0,>40
+VD5B   SWPB R0
+       MOV  R0,@VHELD
+VD6    MOV  @VCONC,R2
+       JEQ  VD6A
+       LI   R0,>2000
+VD6A   BL   @VDOUT
+VD7    CI   R3,SCRBUF+40
+       JL   VD2
+       MOV  R9,R0                     * the row to the VDP
+       LI   R1,SCRBUF
+       LI   R2,40
+       BL   @VMBW
+       MOV  @COLM,R0
+       JEQ  VD8
+       MOV  R9,R0
+       AI   R0,ATR80
+       LI   R1,SCRBUF+40
+       LI   R2,40
+       BL   @VMBW
+VD8    INC  R5
+       CI   R5,24
+       JHE  VD9
+       B    @VD1
+VD9
+       MOV  *R10+,R11
+       B    *R11
+* the name R0 (high byte), the colour R6 on R7, at R3 (moves on)
+VDOUT  MOVB R0,*R3
+       MOV  R6,R0
+       SLA  R0,4
+       SOC  R7,R0
+       SWPB R0
+       MOVB R0,@40(R3)
+       INC  R3
+       B    *R11
+* the attributes that act at their own position
+VDSETA DATA >18,VSCONC,>19,VSCONT,>1A,VSSEP,>1C,VSBLK,>1D,VSNEWB,>1E,VSHOLD,0
+VSCONC SETO @VCONC
+       B    *R11
+VSCONT CLR  @VSEP
+       B    *R11
+VSSEP  SETO @VSEP
+       B    *R11
+VSBLK  CLR  R7
+       B    *R11
+VSNEWB MOV  R6,R7
+       B    *R11
+VSHOLD SETO @VHOLD
+       B    *R11
+
+********************************************************************************
+* data (bank 3)
+********************************************************************************
+B1V    BYTE 1
+* PETSCII screen codes 0-63 -> the menus' font (1, 2: the arrows of PGFX)
+PTXT   BYTE '@','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O'
+       BYTE 'P','Q','R','S','T','U','V','W','X','Y','Z','[',156,']',1,2
+       BYTE ' ','!','"','#','$','%','&',>27,'(',')','*','+',',','-','.','/'
+       BYTE '0','1','2','3','4','5','6','7','8','9',':',';','<','=','>','?'
+MBAND  BYTE 0,0,0,2,2,2,4,4           * the shift for each row of a mosaic
+MGAP   BYTE 0,0,1,0,0,1,0,1           * the rows blank in the separated ones
+       EVEN
+* the lower-case set's own graphics: (screen code, glyph of PGFX)
+PLOWOV DATA >5E,66,>5F,67,>69,68,>7A,69,0
+* Viewdata characters that are not ASCII: (code, font code; < 32: of VGLY)
+VDUK   DATA >23,156,>5B,0,>5C,171,>5D,1,>5E,2,>5F,'#',>60,5,>7B,172
+       DATA >7C,4,>7D,3,>7E,246,>7F,219,0
+VDIT   DATA >23,156,>40,130,>5B,248,>5C,135,>5D,1,>5E,2,>5F,'#',>60,151
+       DATA >7B,133,>7C,149,>7D,138,>7E,141,>7F,219,0
+
+       COPY "special_font.a99"

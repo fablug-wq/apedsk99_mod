@@ -1,28 +1,34 @@
 ********************************************************************************
-* APEDSK TERMINAL 1.0 - telnet / BBS terminal for the TI-99/4A with APEDSK99
+* APEDSK TERMINAL 1.1 - telnet / BBS terminal for the TI-99/4A with APEDSK99
 *
 * 32K cartridge ROM at >6000, four banks of 8K (non-inverted: a write to
 * >6000 + 2 * n selects bank n). Needs the 32K memory expansion and the
 * APEDSK99 firmware with the network terminal commands (>70 CONNECT, >71 SEND,
 * >72 RECV, >73 CLOSE: see docs/BBS-terminal.md). Works with any APEDSK99 DSR.
 *
-* - 40 columns (text mode), 64 columns (bitmap mode, 4 x 8 cells) or, with an
-*   F18A, 80 x 25 (80-column text mode, 30 rows, colour per position:
+* - a list of up to 25 BBSes, each with its settings, opened in a popup:
+*   name, host, port, type, columns, echo, ENTER, protocol, Viewdata characters
+* - ANSI: 40 columns (text mode), 64 columns (bitmap mode, 4 x 8 cells) or,
+*   with an F18A, 80 x 25 (80-column text mode, 30 rows, colour per position:
 *   the 16 ANSI colours or two colours)
-* - telnet: DO to WILL ECHO / SGA, WILL TTYPE ("ANSI"), WILL NAWS, BINARY
-*   during file transfers, WONT / DONT to the rest
+* - PETSCII (Commodore 64) and Viewdata (Prestel) in 40 columns: on the F18A
+*   with their colours (40-column text mode, colour per position)
+* - telnet: DO to WILL ECHO / SGA, WILL TTYPE (the type), WILL NAWS, BINARY
+*   during file transfers, WONT / DONT to the rest; or raw TCP
 * - ANSI: cursor A B C D G H f d s u, erase J K, n (6n), SGR: inverse, and the
 *   colours with the F18A
 * - XMODEM (CRC or checksum, 128 / 1K blocks) download and upload; TIFILES
 *   files are written and read sector by sector through the disk DSR's
 *   subprograms >14 / >15, so files of any type keep their type
-* - address book and options in a file (LOAD / SAVE, DSK1.APENET by default,
-*   DIS/VAR 80): "#P<n>S<n>E<n>N<n>C<n>A<n>" then one "name|host[:port]" each
+* - the list in a file (LOAD / SAVE, DSK1.APENET by default, DIS/VAR 80):
+*   "name|host[:port]|TA C40 E0 N0 P0 S0" for each BBS
 *
-* Source: apeterm.a99 (this file: shared by the banks), menu.a99 (bank 0:
-* address book, options, the file), term.a99 + xmodem.a99 (bank 1: the
-* terminal), bank 2: the 64-column font (copied to the 32K).
-* Texts: text_en / term_en (default) or text_it / term_it (-D ITALIAN).
+* Source: apeterm.a99 (this file: shared by the banks), menu.a99 (bank 0: the
+* list, the popup, the options, the file), term.a99 + pet.a99 (bank 1: the
+* terminal, PETSCII), bank 2: the 64-column font (copied to the 32K),
+* xmodem.a99 + special.a99 (bank 3: the transfers; the PETSCII and Viewdata
+* fonts and the Viewdata page).
+* Texts: text_en / term_en / xm_en (default) or the _it ones (-D ITALIAN).
 * Build: build.sh -> APETERM8.bin (English); build.sh it -> APETERMI8.bin
 ********************************************************************************
        DEF  START
@@ -91,10 +97,6 @@ WSSAV  EQU  V+206
 DLFND  EQU  V+238
 DLOFF  EQU  V+240
 RECLEN EQU  V+260
-BOOK   EQU  V+262
-ESIZE  EQU  48
-NSIZE  EQU  16
-BKSEL  EQU  V+>2F0
 ECHOM  EQU  V+>2F2
 CRLF   EQU  V+>2F4
 SRVECH EQU  V+>2F6
@@ -124,6 +126,16 @@ SVATR  EQU  V+>42E
 RXP    EQU  V+>430                    * next byte of RXBUF (transfers)
 TIMER  EQU  V+>432                    * frames, counted down
 ATDEP  EQU  V+>434
+TYPEM  EQU  V+>436                    * the session: 0 ANSI, 1 PETSCII, 2 Viewdata
+PROTM  EQU  V+>438                    * 0 telnet, 1 raw TCP
+VDCHS  EQU  V+>43A                    * Viewdata characters: 0 UK, 1 Italian
+SSTAT  EQU  V+>43C                    * the status row in this session (STATL or 0)
+PREV   EQU  V+>43E                    * PETSCII: reverse on
+PLOWER EQU  V+>440                    * PETSCII: the lower-case set
+VDESC  EQU  V+>442                    * Viewdata: after ESC
+CURVIS EQU  V+>444                    * Viewdata: the cursor on (DC1 / DC4)
+PATBAS EQU  V+>446                    * PETSCII, Viewdata: the patterns' address
+PCOLR  EQU  V+>448                    * PETSCII: the colour (C64 number)
 RECBUF EQU  V+>700                    * 128 bytes
 NAME   EQU  V+>800                    * the line editor's buffer, 40
 FNAME  EQU  V+>830                    * the address book file: length, name (40)
@@ -137,11 +149,29 @@ FONT64 EQU  >A000                     * 64-column font, copied from bank 2
 XBUF   EQU  >A800                     * an XMODEM block (1024)
 SECBUF EQU  >AC00                     * a sector (256)
 TIHDR  EQU  >AD00                     * a TIFILES header (128)
+BOOK   EQU  >B000                     * the BBS list: MAXN entries of ESIZE bytes
+FONTSV EQU  >B800                     * PETSCII / Viewdata: the menus' font (2K)
+VDBUF  EQU  >C000                     * Viewdata: the page as received (960)
+VDDIRT EQU  >C3C0                     * Viewdata: a byte per row to draw again (24)
+
+* --- an entry of the BBS list (strings end with 0)
+MAXN   EQU  25
+ESIZE  EQU  64
+E.NAME EQU  0                         * 15 characters
+E.HOST EQU  16                        * 25
+E.PORT EQU  42                        * 5 digits, empty: 23
+E.TYPE EQU  48                        * bytes: 0 ANSI, 1 PETSCII, 2 Viewdata
+E.COLS EQU  49                        * 0 40, 1 64, 2 80
+E.ECHO EQU  50                        * 0 AUTO, 1 YES, 2 NO
+E.ENTR EQU  51                        * 0 CR, 1 CR LF
+E.PROT EQU  52                        * 0 telnet, 1 raw
+E.CHS  EQU  53                        * Viewdata: 0 UK, 1 Italian
 
 * --- keys (KSCAN mode 5)
 K.AID  EQU  1
 K.CLR  EQU  2
 K.DEL  EQU  3
+K.INS  EQU  4
 K.QUIT EQU  5
 K.REDO EQU  6
 K.ERAS EQU  7
@@ -174,13 +204,11 @@ START  LIMI 0
        CLR  @>6000                   * bank 0
        B    @START0
 
-* to the terminal (bank 1) and back to the address book (bank 0)
+* to the terminal (bank 1) and back to the BBS list (bank 0)
 GOTERM CLR  @>6002
        B    @TERM
 GOBOOK CLR  @>6000
        B    @BOOKSC
-GOQUIT CLR  @>6000
-       B    @BKQUIT
 
 * R2 bytes from address R0 of bank R3 (its switch address) to R1, back to bank R4
 BKCOPY CLR  *R3
@@ -188,6 +216,98 @@ BC1    MOV  *R0+,*R1+
        DECT R2
        JGT  BC1
        CLR  *R4
+       B    *R11
+
+* calls between banks: BL @FAR1 / DATA routine from bank 3 runs a routine of
+* bank 1 and comes back to bank 3; FAR3 the other way (R12 is lost)
+FAR1   MOV  *R11+,R12
+       DECT R10
+       MOV  R11,*R10
+       CLR  @>6002
+       BL   *R12
+       CLR  @>6006
+       MOV  *R10+,R11
+       B    *R11
+FAR3   MOV  *R11+,R12
+       DECT R10
+       MOV  R11,*R10
+       CLR  @>6006
+       BL   *R12
+       CLR  @>6002
+       MOV  *R10+,R11
+       B    *R11
+
+* wait for a key
+WKEY   MOV  R11,R9
+WK1    BL   @KEY
+       MOV  R0,R0
+       JEQ  WK1
+       B    *R9
+
+* the status row in the default colours, not inverse (they nest)
+ATNORM MOV  @ATDEP,R0
+       JNE  AN9
+       MOV  @INVM,@SVINV
+       MOV  @CATTR,@SVATR
+       CLR  @INVM
+       MOV  @DEFATR,@CATTR
+AN9    INC  @ATDEP
+       B    *R11
+ATREST DEC  @ATDEP
+       JNE  AR9
+       MOV  @SVINV,@INVM
+       MOV  @SVATR,@CATTR
+AR9    B    *R11
+
+* the bytes waiting in TXBUF -> SEND, 31 at a time
+TXFLSH MOV  @TXN,R2
+       JNE  TF0
+       B    *R11
+TF0    DECT R10
+       MOV  R11,*R10
+       LI   R1,TXBUF
+TF1    MOV  R2,R3
+       CI   R3,31
+       JLE  TF2
+       LI   R3,31
+TF2    S    R3,R2
+       MOV  R3,R4
+       SWPB R4
+       MOVB R4,@CALLBF
+       LI   R5,CALLBF+1
+TF3    MOVB *R1+,*R5+
+       DEC  R3
+       JNE  TF3
+       LI   R0,>7100
+       BL   @NETCMD
+       MOV  R2,R2
+       JNE  TF1
+       CLR  @TXN
+       MOV  *R10+,R11
+       B    *R11
+
+* R1 = byte -> TXBUF (keeps R1)
+TXPUT  MOV  @TXN,R2
+       CI   R2,64
+       JHE  TP9
+       SWPB R1
+       MOVB R1,@TXBUF(R2)
+       SWPB R1
+       INC  @TXN
+TP9    B    *R11
+
+* R3 = string (length byte first) -> TXBUF
+TXSTR  DECT R10
+       MOV  R11,*R10
+       MOVB *R3+,R5
+       SRL  R5,8
+TS1    CLR  R1
+       MOVB *R3+,R1
+       SWPB R1
+       BL   @TXPUT
+       DEC  R5
+       JNE  TS1
+       MOV  *R10+,R11
        B    *R11
 
 ********************************************************************************
@@ -446,12 +566,19 @@ PERIOD TEXT '.'
 
        BANK 1
        COPY "term.a99"
-       COPY "xmodem.a99"
+       COPY "pet.a99"
+* the texts of xmodem.a99 (bank 3): it shows them through SRMSG / SPRT of bank 1
+       .ifdef ITALIAN
+       COPY "xm_it.a99"
+       .else
+       COPY "xm_en.a99"
+       .endif
 
        BANK 2
        COPY "font64.a99"
 
        BANK 3
-       DATA 0
+       COPY "xmodem.a99"
+       COPY "special.a99"
 
        END

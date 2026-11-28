@@ -1,5 +1,5 @@
 ********************************************************************************
-* xmodem.a99 - APEDSK TERMINAL, bank 1: XMODEM download and upload
+* xmodem.a99 - APEDSK TERMINAL, bank 3: XMODEM download and upload
 *
 * Download: CRC ('C'; after four silent tries the checksum, NAK), blocks of
 * 128 (SOH) or 1024 (STX). A file that starts with a TIFILES header is made
@@ -10,7 +10,7 @@
 * input") and sent as TIFILES, blocks of 128, CRC or checksum as the
 * receiver asks.
 * During the transfer telnet is asked for BINARY; IAC is doubled out and
-* undone in, the other commands are skipped.
+* undone in, the other commands are skipped. In raw TCP every byte is data.
 ********************************************************************************
 XBLK   EQU  XV+0                      * the block number expected / sent
 XCRC   EQU  XV+2                      * 1: CRC, 0: checksum
@@ -69,7 +69,8 @@ XD0    LI   R1,>0700                  * DELETE
        BL   @DSRLNK
 XD1    BL   @XBINON
        LI   R1,MXRUN
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        LI   R0,1
        MOV  R0,@XBLK
        MOV  R0,@XCRC
@@ -328,7 +329,8 @@ XU00   CLR  R4                        * the file's sectors and information
        MOV  R0,R0
        JEQ  XU0
        LI   R1,MXNF
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        BL   @WKEY
        B    @XU99
 XU0    LI   R0,TIHDR                  * the TIFILES header
@@ -353,7 +355,8 @@ XU0C   MOVB *R0+,*R1+
        JNE  XU0C
        BL   @XBINON
        LI   R1,MXRUN
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        CLR  @XCNT
        CLR  @XIAC
        CLR  @RXN
@@ -631,6 +634,8 @@ XG5    MOV  @RXP,R2
        MOV  R2,@RXP
        DEC  @RXN
        SRL  R1,8
+       MOV  @PROTM,R2                 * raw TCP: every byte is data
+       JNE  XGOK
        MOV  @XIAC,R2
        JNE  XG6
        CI   R1,>FF
@@ -699,6 +704,8 @@ XPUTB  DECT R10
        MOV  R4,*R0+
        MOV  R5,*R0+
        BL   @TXPUT
+       MOV  @PROTM,R0                 * raw TCP: >FF as it is
+       JNE  XP1
        CI   R1,>FF
        JNE  XP1
        BL   @TXPUT
@@ -730,7 +737,10 @@ XCANS  DECT R10
 XBINON LI   R3,TBINON
        JMP  XBN
 XBINOF LI   R3,TBINOF
-XBN    DECT R10
+XBN    MOV  @PROTM,R0                 * (not in raw TCP)
+       JEQ  XBN1
+       B    *R11
+XBN1   DECT R10
        MOV  R11,*R10
        BL   @TXSTR
        BL   @TXFLSH
@@ -761,8 +771,10 @@ XSUBIO DECT R10
 * DSKn.NAME -> XDRV, FNVDP (10 characters), PNAME, XNAME; R0 = 0, or 1
 XASKF  DECT R10
        MOV  R11,*R10
-       BL   @CUROFF
-       BL   @SRMSG
+       BL   @FAR1
+       DATA CUROFF
+       BL   @FAR1
+       DATA SRMSG
        LI   R0,XNAME
        MOVB *R0+,R5
        SRL  R5,8
@@ -828,7 +840,8 @@ XA4    MOVB *R1,*R2+
        CLR  R0
        JMP  XA9
 XABAD  LI   R1,MXBADN
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        BL   @WKEY
 XA8    LI   R0,1
 XA9    MOV  *R10+,R11
@@ -847,12 +860,15 @@ XE0    MOV  R5,@XLEN
        MOV  @XCOL,R6
        LI   R1,NAME
        LI   R2,40
-       BL   @SPRT
+       BL   @FAR1
+       DATA SPRT
        LI   R1,>DB
-       BL   @PUTAT
+       BL   @FAR1
+       DATA PUTAT
        INC  R6
        LI   R1,32
-       BL   @PUTAT
+       BL   @FAR1
+       DATA PUTAT
        MOV  @XLEN,R5
 XE2    BL   @KEY
        MOV  R0,R0
@@ -887,7 +903,8 @@ XE9    MOV  R5,R0
 * the question R1 on the status row -> R0 = 1 yes
 XYN    DECT R10
        MOV  R11,*R10
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        BL   @WKEY
        ANDI R0,>DF
        CI   R0,YESK
@@ -907,7 +924,8 @@ XPROG  DECT R10
        MOV  @SROWN,R5
        LI   R6,XCOLN
        LI   R2,6
-       BL   @SPRT
+       BL   @FAR1
+       DATA SPRT
        BL   @ATREST
        MOV  *R10+,R11
        B    *R11
@@ -915,7 +933,8 @@ XPROG  DECT R10
 * the end: the message R1, the blocks, a key
 XDONE  DECT R10
        MOV  R11,*R10
-       BL   @SRMSG
+       BL   @FAR1
+       DATA SRMSG
        BL   @XPROG
        BL   @WKEY
        MOV  *R10+,R11

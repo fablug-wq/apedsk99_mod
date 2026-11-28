@@ -17,11 +17,15 @@ Then it works in character mode, echoing what it receives. Lines:
   XSENDTXT -> XMODEM: sends 300 bytes of text (not a TI file)
   XRECV -> XMODEM: receives a file (CRC), keeps it as xrecv.bin in the current
            folder, says "XRECV OK <bytes>" (or "XRECV FAILED")
+  PETSCII / PETDEMO -> a PETSCII test page / a PETSCII main menu (C64)
+  VIEWDATA / VDDEMO -> a Viewdata (Prestel) test page / a Viewdata front page
   QUIT  -> says goodbye and closes the connection
 
 With "raw" as third argument it is a plain TCP service instead (as POP3 or
 SMTP would be): no telnet negotiation, no echo, "RAW READY", then lines come
-back as "GOT <hex>"; QUIT closes.
+back as "GOT <hex>"; QUIT closes, PETSCII PETDEMO VIEWDATA VDDEMO send their
+pages (a PETSCII BBS is raw TCP: no telnet, the byte 255 is pi), XSEND and
+XRECV are XMODEM without telnet.
 
 usage: fake_bbs.py [port] [address] [raw]   (default 2323 on 127.0.0.1;
        use address 0.0.0.0 to reach it from the TI over the LAN)
@@ -59,9 +63,10 @@ def crc16(data):
 
 
 class TelnetIO:
-    """bytes of a binary transfer over telnet: IAC IAC is 255, commands skipped"""
-    def __init__(self, conn):
-        self.conn, self.buf = conn, b''
+    """bytes of a binary transfer over telnet: IAC IAC is 255, commands skipped;
+    raw: plain TCP, every byte as it is"""
+    def __init__(self, conn, raw=False):
+        self.conn, self.buf, self.raw = conn, b'', raw
 
     def get(self, timeout):
         while True:
@@ -74,7 +79,7 @@ class TelnetIO:
                 if not chunk:
                     return None
                 self.buf += chunk
-            if self.buf[0] != IAC:
+            if self.buf[0] != IAC or self.raw:
                 c, self.buf = self.buf[0], self.buf[1:]
                 return c
             if len(self.buf) < 2:
@@ -100,11 +105,12 @@ class TelnetIO:
         return out
 
     def send(self, data):
-        self.conn.sendall(bytes(data).replace(bytes([IAC]), bytes([IAC, IAC])))
+        data = bytes(data)
+        self.conn.sendall(data if self.raw else data.replace(bytes([IAC]), bytes([IAC, IAC])))
 
 
-def xsend(conn, data, use1k=False):
-    io = TelnetIO(conn)
+def xsend(conn, data, use1k=False, raw=False):
+    io = TelnetIO(conn, raw)
     while True:                                       # C (CRC) or NAK (checksum)
         c = io.get(60)
         if c is None:
@@ -140,8 +146,8 @@ def xsend(conn, data, use1k=False):
     return False
 
 
-def xrecv(conn):
-    io = TelnetIO(conn)
+def xrecv(conn, raw=False):
+    io = TelnetIO(conn, raw)
     for _ in range(20):
         io.send(b'C')
         c = io.get(3)
@@ -201,9 +207,170 @@ def lines_back(conn, stop):
             line = b''
 
 
+PAGES = {}
+
+
 def handle_raw(conn):
     conn.sendall(b'RAW READY\r\n')
-    lines_back(conn, b'QUIT')
+    conn.settimeout(30)
+    line = b''
+    while True:
+        try:
+            c = conn.recv(1)
+        except socket.timeout:
+            return
+        if not c:
+            return
+        if c == b'\n' and not line:
+            continue
+        line += c
+        if c != b'\r':
+            continue
+        conn.settimeout(0.3)                          # CR LF: the LF is part of the line
+        try:
+            nxt = conn.recv(1)
+            if nxt == b'\n':
+                line += nxt
+        except socket.timeout:
+            pass
+        conn.settimeout(30)
+        text = line.strip(b'\r\n\x00').upper()
+        if text in PAGES:
+            conn.sendall(PAGES[text]())
+        elif text == b'XSEND':
+            ok = xsend(conn, test_program(), raw=True)
+            conn.sendall(b'\r\nXSEND %s\r\n' % (b'OK' if ok else b'FAILED'))
+        elif text == b'XRECV':
+            data = xrecv(conn, raw=True)
+            if data is not None:
+                with open('xrecv.bin', 'wb') as out:
+                    out.write(data)
+            conn.sendall(b'\r\nXRECV %s\r\n' % (b'OK %d' % len(data) if data is not None else b'FAILED'))
+        else:
+            conn.sendall(b'GOT ' + b' '.join(b'%02X' % x for x in line) + b'\r\n')
+            if text == b'QUIT':
+                return
+        line = b''
+
+
+# --- PETSCII (Commodore 64): codes as received by a C64
+P_CLR, P_HOME, P_RVS, P_RVOFF, P_LOWER, P_UPPER = 147, 19, 18, 146, 14, 142
+P_DOWN, P_UP, P_RIGHT, P_LEFT, P_DEL, P_INST = 17, 145, 29, 157, 20, 148
+P_COL = {'black': 144, 'white': 5, 'red': 28, 'cyan': 159, 'purple': 156, 'green': 30,
+         'blue': 31, 'yellow': 158, 'orange': 129, 'brown': 149, 'lred': 150, 'dgrey': 151,
+         'grey': 152, 'lgreen': 153, 'lblue': 154, 'lgrey': 155}
+
+
+def pet_text(s):
+    """ASCII -> PETSCII in the upper-case set (letters 65-90)"""
+    return bytes(ord(c.upper()) for c in s)
+
+
+def petscii_page():
+    """codes that the test checks, then PETSCII DONE"""
+    out = bytes([P_CLR, P_COL['white']]) + pet_text('PETSCII TEST') + b'\r'
+    out += bytes([P_COL['red']]) + b'R' + bytes([P_COL['green']]) + b'G' + \
+        bytes([P_COL['blue']]) + b'B' + bytes([P_COL['lgrey']]) + b'\r'          # row 1
+    out += bytes([P_RVS]) + pet_text('REV') + bytes([P_RVOFF]) + b'N\r'          # row 2
+    out += bytes([176, 192, 174, 32, 255, 32, 166]) + b'\r'                    # row 3
+    out += pet_text('ABCDEFGH') + bytes([P_LEFT, P_LEFT, P_LEFT, P_DEL]) + b'\r'  # row 4: ABCDFGH
+    out += pet_text('XY') + bytes([P_LEFT, P_INST]) + b'Z\r'                   # row 5: XZY
+    out += bytes([P_HOME, P_DOWN, P_DOWN, P_DOWN, P_DOWN, P_DOWN, P_DOWN]) + \
+        bytes([P_RIGHT] * 5) + b'*' + bytes([P_UP]) + b'^' + b'\r'              # (6,5) *, (5,6) ^
+    out += b'\r' + pet_text('PETSCII DONE') + b'\r'                            # row 7
+    return out
+
+
+def petscii_lower():
+    """the lower-case set: unshifted letters are lower case, shifted capitals"""
+    return bytes([P_LOWER]) + pet_text('ab') + bytes([193, 194]) + b'\r' + pet_text('LOWER DONE') + b'\r'
+
+
+def petscii_demo():
+    """a BBS main menu: a logo of reverse spaces, boxes with titles, the keys
+    in reverse (an original screen in the style of the C64 BBSes)"""
+    C = P_COL
+    o = bytearray([P_CLR, P_UPPER])
+    logo = ["### ### ###     ### ### ###",
+            "# # # # #       # # # # #  ",
+            "### ### ##  ### ##  ##  ###",
+            "# # #   #       # # # #   #",
+            "# # #   ###     ### ### ###"]
+    colours = [C['lblue'], C['lblue'], C['cyan'], C['cyan'], C['lgreen']]
+    for row, col in zip(logo, colours):
+        o += bytes([col, 32, 32])
+        rev = False
+        for ch in row:
+            if (ch == '#') != rev:
+                rev = ch == '#'
+                o += bytes([P_RVS if rev else P_RVOFF])
+            o.append(32)
+        o += bytes([P_RVOFF, 13])
+    o += bytes([C['grey']]) + pet_text('  TI-99/4A  APEDSK99  PETSCII') + b'\r\r'
+
+    def box(title, items, colour):
+        b = bytearray([colour, 176]) + bytes([192] * 2) + pet_text(title) + bytes([192] * (33 - len(title))) + bytes([174, 13])
+        for key, text in items:
+            b += bytes([125, 32, C['yellow'], P_RVS]) + pet_text(key) + bytes([P_RVOFF, C['white'], 32]) + \
+                pet_text(text.ljust(32)) + bytes([colour, 125, 13])
+        b += bytes([173]) + bytes([192] * 35) + bytes([189, 13])
+        return b
+    o += box('NEWS', [('1', 'Retro computing news'), ('2', 'Italian news')], C['purple'])
+    o += box('NET', [('C', 'Chat'), ('M', 'Messages'), ('F', 'Files (XMODEM)')], C['grey'])
+    o += box('MISC', [('A', 'About this BBS'), ('G', 'Gallery')], C['brown'])
+    o += bytes([C['lblue']]) + pet_text(' .=EXIT     YOUR CHOICE: ')
+    return bytes(o)
+
+
+# --- Viewdata (Prestel): 40 x 24, attributes as ESC + letter
+V_ESC, V_CLS, V_HOME, V_CR, V_LF = 27, 12, 30, 13, 10
+
+
+def va(letter):
+    return bytes([V_ESC, ord(letter)])
+
+
+def viewdata_page():
+    o = bytes([V_CLS]) + b'VIEWDATA TEST\r\n'                              # row 0
+    o += va('A') + b'RED\r\n'                                             # row 1
+    o += va('W') + bytes([0x7F, 0x21]) + b'A' + bytes([0x35]) + b'\r\n'    # row 2: mosaics, A blasts through
+    o += va('W') + va('Z') + bytes([0x7F]) + va('Y') + bytes([0x7F]) + b'\r\n'   # row 3: separated, contiguous
+    o += va('D') + va(']') + va('G') + b'BG\r\n'                           # row 4: on blue
+    o += b'#_[{\r\n'                                                       # row 5: national characters
+    o += va('X') + b'SECRET' + va('G') + b'OK\r\n'                         # row 6: conceal
+    o += va('W') + bytes([0x7F]) + va('^') + va('A') + va('B') + b'\r\n'   # row 7: hold
+    o += bytes([0x81]) + b'C1\r\n'                                         # row 8: an 8-bit attribute
+    o += bytes([V_HOME]) + bytes([V_LF] * 10) + bytes([9] * 3) + b'X'      # (10, 3)
+    o += bytes([8, 8]) + b'Y'                                              # (10, 2): overwrites
+    o += bytes([V_HOME, 11]) + b'Z'                                        # up from row 0: row 23
+    o += bytes([V_HOME]) + bytes([V_LF] * 12) + b'VIEWDATA DONE'
+    return o
+
+
+def viewdata_demo():
+    """a front page: a mosaic band, the title, a coloured menu of numbers"""
+    o = bytearray([V_CLS])
+    band = va('T') + va(']') + va('W') + bytes([0x2C] * 36)               # blue band, white mosaics
+    o += band + b'\r\n'
+    o += va('T') + va(']') + va('M') + va('C') + b'  APEDSK VIEWDATA   ' + va('G') + b'  ' + b'1p\r\n'
+    o += band + b'\r\n\r\n'
+    items = [('1', 'News', 'C'), ('2', 'Weather', 'B'), ('3', 'Retro computing', 'F'),
+             ('4', 'Messages', 'E'), ('5', 'Games', 'A'), ('9', 'About', 'G')]
+    for key, text, col in items:
+        o += b' ' + va('C') + key.encode() + b' ' + va(col) + text.encode() + b'\r\n'
+    o += b'\r\n' + va('Q') + bytes([0x7F] * 6) + va('R') + bytes([0x7F] * 6) + \
+        va('T') + bytes([0x7F] * 6) + va('V') + bytes([0x7F] * 6) + b'\r\n'
+    o += b'\r\n' + va('F') + b'Choice, then _   *0 back' + b'\r\n'
+    return bytes(o)
+
+
+def petscii_big():
+    """30 lines: the screen scrolls"""
+    return b''.join(pet_text('LINE %02d' % i) + b'\r' for i in range(30)) + pet_text('BIG DONE') + b'\r'
+
+
+PAGES.update({b'PETBIG': petscii_big, b'PETSCII': petscii_page, b'PETLOWER': petscii_lower, b'PETDEMO': petscii_demo,
+              b'VIEWDATA': viewdata_page, b'VDDEMO': viewdata_demo})
 
 
 def handle(conn):
@@ -295,6 +462,8 @@ def handle(conn):
                               'COLORS DONE\r\n').encode())
             elif cmd == b'DEMO':
                 conn.sendall(demo_screen())
+            elif cmd in (b'VIEWDATA', b'VDDEMO'):
+                conn.sendall(PAGES[cmd]().replace(bytes([IAC]), bytes([IAC, IAC])))
             elif cmd in (b'XSEND', b'XSEND1K', b'XSENDTXT'):
                 data = TEXT_FILE if cmd == b'XSENDTXT' else test_program()
                 ok = xsend(conn, data, cmd == b'XSEND1K')
