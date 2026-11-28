@@ -16,6 +16,11 @@
 ********************************************************************************
 B6Y0   EQU  0                         * the first pixel line
 R2LB   EQU  WS+5                      * the low byte of R2
+R4LB   EQU  WS+9
+B6P    EQU  >C800                     * scrolling: an old block (256)
+B6N    EQU  >C900                     * the next one (256)
+B6Z    EQU  >CA00                     * blank (256)
+B6D    EQU  >CB00                     * the sources of 8 lines (16)
 
 * the font made 7 rows tall (FONT64, in place): a letter, digit or sign takes
 * rows 0-5 and row 6 stays blank, so that a pixel always parts two rows of
@@ -159,16 +164,12 @@ BI6    MOV  R1,*R0+
        JNE  BI6
        CLR  @B6PB
        CLR  @B6COL
-       LI   R0,24
-       MOV  R0,@B6NB
        MOV  @COLM,R0
        CI   R0,5
        JNE  BI9
        LI   R0,>2000
        MOV  R0,@B6PB
        SETO @B6COL
-       LI   R0,23
-       MOV  R0,@B6NB
        LI   R0,>037F                  * colours >0000, patterns >2000
        BL   @VWTR
        LI   R0,>0407
@@ -357,51 +358,101 @@ B6CLR  DECT R10
 BC61   MOVB R0,*R4+
        DEC  R3
        JNE  BC61
-       MOV  R5,R7                     * the pixel lines: R14 * 7 of them
+       BL   @B6SAV
+       MOV  R5,R7                     * the pixel lines R7 to R14 - 1
        SLA  R7,3
        S    R5,R7
        AI   R7,B6Y0
        MOV  R14,R3
        SLA  R14,3
        S    R3,R14
-BC62   MOV  R7,R2                     * a line: bytes 1-30 to 0
-       ANDI R2,>00F8
-       SLA  R2,5
-       MOV  R7,R0
-       ANDI R0,7
-       A    R0,R2
-       AI   R2,8
-       A    @B6PB,R2
-       LI   R3,30
-       CLR  R0
-BC63   MOVB @R2LB,@VDPWA
-       MOV  R2,R1
-       ORI  R1,>4000
-       MOVB R1,@VDPWA
-       MOVB R0,@VDPWD
-       MOV  @B6COL,R1                 * COL: and its colour
-       JEQ  BC64
-       MOV  R2,R1
-       AI   R1,->2000+>4000
-       SWPB R1
-       MOVB R1,@VDPWA
-       SWPB R1
-       MOVB R1,@VDPWA
-       MOVB @CATTR+1,@VDPWD
-BC64   AI   R2,8
-       DEC  R3
-       JNE  BC63
-       INC  R7
-       DEC  R14
-       JNE  BC62
+       A    R7,R14
+       MOV  @B6PB,R15                 * the pixels: blank is 0
+       CLR  R12
+       BL   @BFILL
+       MOV  @B6COL,R0                 * COL: the colours, the current one
+       JEQ  BC68
+       CLR  R15
+       MOVB @CATTR+1,R12
+       BL   @BFILL
+BC68   BL   @B6RST
 BC69   MOV  *R10+,R11
        B    *R11
 
+* R5-R8 and R13 kept (the callers' registers), on the stack
+B6SAV  AI   R10,-10
+       MOV  R5,*R10
+       MOV  R6,@2(R10)
+       MOV  R7,@4(R10)
+       MOV  R8,@6(R10)
+       MOV  R13,@8(R10)
+       B    *R11
+B6RST  MOV  *R10+,R5
+       MOV  *R10+,R6
+       MOV  *R10+,R7
+       MOV  *R10+,R8
+       MOV  *R10+,R13
+       B    *R11
+
+* VDP write address R4 (R0 lost)
+BWA    MOVB @R4LB,@VDPWA
+       MOV  R4,R0
+       ORI  R0,>4000
+       MOVB R0,@VDPWA
+       B    *R11
+
+* lines R7 to R14 - 1 of the table at R15 to the byte R12 (high), bytes 1-30
+* of each line. A whole block of 8 lines is 240 bytes in a row (bytes 8-247
+* of its 256); in a block only in part, the lines of each byte column are.
+BFILL  MOV  R11,R13
+       LI   R5,VDPWD
+       MOV  R7,R2                     * R2: the line
+BF1    C    R2,R14
+       JHE  BF9
+       MOV  R2,R1                     * R1: the end of the block or R14
+       ANDI R1,>FFF8
+       MOV  R1,R4                     * R4: the block's address + 8
+       SLA  R4,5
+       A    R15,R4
+       AI   R4,8
+       AI   R1,8
+       C    R1,R14
+       JLE  BQ2
+       MOV  R14,R1
+BQ2    MOV  R1,R6                     * R6: its lines
+       S    R2,R6
+       LI   R8,30
+       CI   R6,8
+       JNE  BF4
+       BL   @BWA                      * a whole block
+BF3    MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       DEC  R8
+       JNE  BF3
+       JMP  BF8
+BF4    MOV  R2,R0                     * a part: from line R2 and 7 on
+       ANDI R0,7
+       A    R0,R4
+BF5    BL   @BWA
+       MOV  R6,R3
+BF6    MOVB R12,*R5
+       DEC  R3
+       JNE  BF6
+       AI   R4,8
+       DEC  R8
+       JNE  BF5
+BF8    MOV  R1,R2
+       JMP  BF1
+BF9    B    *R13
+
 * the BBS rows (0 to ROWS - 1) one row up, the last one blank: the pixels, and
-* in COL the colours too. For each byte column its lines go to SCRBUF (B6NB
-* blocks of 8 bytes); written back from SCRBUF + 7, each line gets the one 7
-* below. Before that the lines after the BBS rows (the status row) move 7 on,
-* and the 7 before them become blank.
+* in COL the colours too; the lines after them (the status row) stay
 B6SCRL DECT R10
        MOV  R11,*R10
        LI   R1,SHADOW                 * the shadow
@@ -409,12 +460,13 @@ B6SCRL DECT R10
        DEC  R2
        LI   R3,40
        MPY  R3,R2
-       MOV  R3,R3
+       SRL  R3,1                      * words
        JEQ  BS62
-BS61   MOVB @40(R1),*R1+
+BS61   MOV  @40(R1),*R1+
        DEC  R3
        JNE  BS61
-BS62   MOV  @ROWS,R14                 * R14 = the first line after the BBS rows
+BS62   BL   @B6SAV
+       MOV  @ROWS,R14                 * R14 = the first line after the BBS rows
        MOV  R14,R0
        SLA  R14,3
        S    R0,R14
@@ -426,74 +478,150 @@ BS62   MOV  @ROWS,R14                 * R14 = the first line after the BBS rows
        CLR  R15
        MOVB @CATTR+1,R12
        BL   @BSPASS
-BS69   MOV  *R10+,R11
+BS69   BL   @B6RST
+       MOV  *R10+,R11
        B    *R11
-* one pass over the table at R15, R12 (high byte) for the new lines
+
+* one pass over the table at R15, R12 (high byte) for the new lines. Block by
+* block (8 lines, 256 bytes in a row): block k gets line 7 of the old block k
+* and lines 0-6 of the old k + 1, both read whole into B6P and B6N (bytes
+* 8-247), the two swapped at each block. A block with lines from R13 (R14 - 7)
+* on: each of its lines from a table of 8 sources, B6P or B6N (moved up), B6Z
+* (blank) or the old block itself (the status row).
 BSPASS DECT R10
        MOV  R11,*R10
-       LI   R9,8                      * the byte column (* 8)
-BS63   MOV  R9,R2                     * the blocks to SCRBUF
-       A    R15,R2
-       LI   R1,SCRBUF
-       MOV  @B6NB,R3
-       LI   R4,VDPRD
-BS64   MOVB @R2LB,@VDPWA
-       MOVB R2,@VDPWA
-       AI   R2,256
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
-       MOVB *R4,*R1+
+       LI   R0,SPCODE                 * the inner loops to the scratchpad
+       LI   R1,SPRD
+BS5A   MOV  *R0+,*R1+
+       CI   R0,SPEND
+       JL   BS5A
+       LI   R5,VDPWD
+       MOV  R14,R13                   * R13: the first line blank
+       AI   R13,-7
+       MOV  R12,R0                    * B6Z: blank
+       MOVB R12,@WS+1
+       LI   R1,B6Z
+       LI   R3,128
+BS60   MOV  R0,*R1+
        DEC  R3
-       JNE  BS64
-       MOV  @B6NB,R0                  * the lines after the BBS rows 7 on
-       SLA  R0,3                      * (backwards)
-       MOV  R0,R1
-       AI   R1,SCRBUF
-       S    R14,R0
-       JEQ  BS66
-BS65   DEC  R1
-       MOVB *R1,@7(R1)
-       DEC  R0
-       JNE  BS65
-BS66   MOV  R14,R1                    * then 7 blank lines
-       AI   R1,SCRBUF
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOVB R12,*R1+
-       MOV  R9,R2                     * the blocks back from SCRBUF + 7
-       A    R15,R2
-       LI   R1,SCRBUF+7
-       MOV  @B6NB,R3
-       LI   R4,VDPWD
-BS68   MOVB @R2LB,@VDPWA
-       MOV  R2,R0
-       ORI  R0,>4000
-       MOVB R0,@VDPWA
-       AI   R2,256
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       MOVB *R1+,*R4
-       DEC  R3
-       JNE  BS68
-       AI   R9,8
-       CI   R9,31*8
+       JNE  BS60
+       LI   R1,B6P                    * R1: the old block, R2: the next
+       LI   R2,B6N
+       CLR  R3                        * R3: the block's first line
+       MOV  R15,R4                    * R4: its address
+       MOV  R1,R6
+       BL   @BRD
+BS63   MOV  R3,R0                     * lines to move up: the next block
+       C    R0,R13
+       JHE  BS64
+       MOV  R4,R0
+       AI   R0,256
+       MOV  R2,R6
+       BL   @BRD
+BS64   AI   R4,8
+       BL   @BWA
+       AI   R4,-8
+       MOV  R3,R0
+       AI   R0,7
+       C    R0,R13
+       JHE  BS70
+       MOV  R1,R6                     * all 8 lines moved up
+       AI   R6,15
+       MOV  R2,R7
+       AI   R7,8
+       LI   R8,30
+       BL   @SPWR
+       JMP  BS80
+BS70   LI   R6,B6D                    * the sources of the 8 lines
+       MOV  R3,R7
+BS71   C    R7,R13
+       JHE  BS73
+       MOV  R7,R0                     * moved up: line 7 of the old block,
+       ANDI R0,7                      * or the next block's line - 1
+       JNE  BS72
+       MOV  R1,R0
+       AI   R0,7
+       MOV  R0,*R6+
+       JMP  BS76
+BS72   DEC  R0
+       A    R2,R0
+       MOV  R0,*R6+
+       JMP  BS76
+BS73   MOV  R7,R0
+       ANDI R0,7
+       C    R7,R14
+       JHE  BS74
+       AI   R0,B6Z                    * blank
+       JMP  BS75
+BS74   A    R1,R0                     * the status row: as it is
+BS75   MOV  R0,*R6+
+BS76   INC  R7
+       MOV  R7,R0
+       ANDI R0,7
+       JNE  BS71
+       LI   R7,8                      * R7: the byte column * 8
+BS77   LI   R6,B6D
+       LI   R8,8
+BS78   MOV  *R6+,R0
+       A    R7,R0
+       MOVB *R0,*R5
+       DEC  R8
+       JNE  BS78
+       AI   R7,8
+       CI   R7,248
+       JL   BS77
+BS80   MOV  R1,R0                     * the next block: B6P and B6N swapped
+       MOV  R2,R1
+       MOV  R0,R2
+       AI   R3,8
+       AI   R4,256
+       C    R3,R14
        JL   BS63
        MOV  *R10+,R11
        B    *R11
+
+* VDP block at R0 (bytes 8-247) to the buffer at R6 (+ 8); R0, R6-R9 lost
+BRD    MOV  R11,R9
+       AI   R0,8
+       MOVB @WS+1,@VDPWA
+       MOVB R0,@VDPWA
+       AI   R6,8
+       LI   R7,VDPRD
+       LI   R8,30
+       BL   @SPRD
+       B    *R9
+
+* the two inner loops, run from the scratchpad (>8380-83B1: the GPL stacks,
+* unused here; no wait states), copied there by BSPASS: SPRD reads R8 * 8
+* bytes from the VDP to R6, SPWR writes R8 byte columns, line 7 at R6 and
+* lines 0-6 at R7
+SPRD   EQU  >8380
+SPWR   EQU  SPRD+22                   * SPW0 - SPCODE
+SPCODE MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       MOVB *R7,*R6+
+       DEC  R8
+       JNE  SPCODE
+       B    *R11
+SPW0   MOVB *R6,*R5
+       AI   R6,8
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       MOVB *R7+,*R5
+       INC  R7
+       DEC  R8
+       JNE  SPW0
+       B    *R11
+SPEND
 
 * row R5 drawn again from the shadow (PETSCII DEL and INST)
 B6ROW  DECT R10
