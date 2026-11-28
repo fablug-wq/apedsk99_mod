@@ -235,10 +235,11 @@
         //***** PIO / RS232 virtual printer (APEDSKPR DSR): output to /PRINT.TXT, sent to FTP server on CLOSE
         case 64:                                                                                          //PIO OPEN
         {
-          PRTfile.close();                                                                                //just in case a previous print was never closed
-          PRTfile = SD.open( "/PRINT.TXT", O_WRITE | O_CREAT | O_TRUNC );                                 //start a fresh print file
-          if ( !PRTfile ) {
-            write_DSRAM( CALLST, DOADNotFound );                                                          //SD problem -> DSR reports I/O error 6
+          if ( !PRTfile ) {                                                                               //print file still open? keep adding to it
+            PRTfile = SD.open( "/PRINT.TXT", O_WRITE | O_CREAT | O_TRUNC );                               //(4A DOS opens PIO again for every line
+            if ( !PRTfile ) {                                                                             // and never closes it); no: a fresh one
+              write_DSRAM( CALLST, DOADNotFound );                                                        //SD problem -> DSR reports I/O error 6
+            }
           }
           PRTmode = 0;                                                                                    //parse options from device name: ".TX", ".CR", ".LF"
           PRTst   = 0;                                                                                    //(others like ".BA=9600" are ignored)
