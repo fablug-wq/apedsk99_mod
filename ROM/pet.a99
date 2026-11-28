@@ -3,7 +3,7 @@
 *
 * 40 columns: with the F18A 25 rows and the 16 colours (40-column text mode,
 * a colour byte for each position), without it 24 rows in two colours. The
-* screen holds C64 screen codes: 0-127 the set (made by PFONT, bank 3), 128-
+* screen holds C64 screen codes: 0-127 the set (made by PFONT, bank 2), 128-
 * 255 the same in reverse. The cursor wraps and scrolls as on the C64.
 ********************************************************************************
 * R1 = received byte
@@ -94,7 +94,7 @@ PLOW   SETO @PLOWER                   * the other set: the whole screen changes
 PUPP   CLR  @PLOWER
 PSET   DECT R10
        MOV  R11,*R10
-       BL   @FAR3
+       BL   @FAR2
        DATA PFONT
        MOV  *R10+,R11
        B    *R11

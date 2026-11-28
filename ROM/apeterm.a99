@@ -26,7 +26,7 @@
 * Source: apeterm.a99 (this file: shared by the banks), menu.a99 (bank 0: the
 * list, the popup, the options, the file), term.a99 + pet.a99 (bank 1: the
 * terminal, PETSCII), bank 2: the 64-column font (copied to the 32K),
-* xmodem.a99 + special.a99 (bank 3: the transfers; the PETSCII and Viewdata
+* xmodem.a99 + special.a99 (the transfers; the PETSCII and Viewdata
 * fonts and the Viewdata page).
 * Texts: text_en / term_en / xm_en (default) or the _it ones (-D ITALIAN).
 * Build: build.sh -> APETERM8.bin (English); build.sh it -> APETERMI8.bin
@@ -218,20 +218,20 @@ BC1    MOV  *R0+,*R1+
        CLR  *R4
        B    *R11
 
-* calls between banks: BL @FAR1 / DATA routine from bank 3 runs a routine of
-* bank 1 and comes back to bank 3; FAR3 the other way (R12 is lost)
+* calls between banks: BL @FAR1 / DATA routine from bank 2 runs a routine of
+* bank 1 and comes back to bank 2; FAR2 the other way (R12 is lost)
 FAR1   MOV  *R11+,R12
        DECT R10
        MOV  R11,*R10
        CLR  @>6002
        BL   *R12
-       CLR  @>6006
+       CLR  @>6004
        MOV  *R10+,R11
        B    *R11
-FAR3   MOV  *R11+,R12
+FAR2   MOV  *R11+,R12
        DECT R10
        MOV  R11,*R10
-       CLR  @>6006
+       CLR  @>6004
        BL   *R12
        CLR  @>6002
        MOV  *R10+,R11
@@ -567,18 +567,21 @@ PERIOD TEXT '.'
        BANK 1
        COPY "term.a99"
        COPY "pet.a99"
-* the texts of xmodem.a99 (bank 3): it shows them through SRMSG / SPRT of bank 1
+* the texts of xmodem.a99 (bank 2): it shows them through SRMSG / SPRT of bank 1
        .ifdef ITALIAN
        COPY "xm_it.a99"
        .else
        COPY "xm_en.a99"
        .endif
 
+* bank 2: the 64-column font, the transfers, PETSCII / Viewdata. Bank 3 is
+* left empty: on Fabrizio's FinalGROM 99 the code in bank 3 did not run.
        BANK 2
        COPY "font64.a99"
-
-       BANK 3
        COPY "xmodem.a99"
        COPY "special.a99"
+
+       BANK 3
+       DATA 0
 
        END

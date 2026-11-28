@@ -55,12 +55,12 @@ Sources:
 - `ROM/apeterm.a99`: equates, variables, and the code the banks share (header, start, calls between banks, network calls, keyboard, VDP, DSRLNK, the PAB, the disk DSR's subprograms, the bytes to send);
 - `ROM/menu.a99`, bank 0: the BBS list, the connection popup, the options, LOAD / SAVE, the firmware check and the F18A check;
 - `ROM/term.a99` and `ROM/pet.a99`, bank 1: telnet, ANSI, PETSCII, the screen;
-- bank 2: the 64-column font, copied to the 32K (>A000) when a 64-column session starts;
-- `ROM/xmodem.a99` and `ROM/special.a99`, bank 3: XMODEM; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
+- bank 2: the 64-column font, copied to the 32K (>A000) when a 64-column session starts; `ROM/xmodem.a99` and `ROM/special.a99`: XMODEM; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
+- bank 3: empty. In the first 1.1 XMODEM, PETSCII and Viewdata were there, and on Fabrizio's FinalGROM 99 that code did not run (PETSCII gave a screen of garbage), while banks 0–2 work: so everything moved to bank 2.
 - texts in `ROM/text_*.a99` (menus) and `ROM/term_*.a99`, `ROM/xm_*.a99` (session, transfers: bank 1, which shows them);
 - generated: `font.a99` (`font.py`, 40/80 columns), `font64.a99` (`font64.py`), `inv0.a99` and `inv1.a99` (`inverse.py`), `special_font.a99` (`special.py`: the PETSCII graphics and a few Viewdata signs).
 
-Banks 1 and 3 call each other with `FAR1` / `FAR3` (a routine address after the call): XMODEM uses the status row of bank 1, the terminal the fonts and the Viewdata page of bank 3. A routine of bank 1 called from bank 3 can only read texts of bank 1 or of RAM, so the transfer texts stay in bank 1.
+Banks 1 and 2 call each other with `FAR1` / `FAR2` (a routine address after the call): XMODEM uses the status row of bank 1, the terminal the fonts and the Viewdata page of bank 2. A routine of bank 1 called from bank 2 can only read texts of bank 1 or of RAM, so the transfer texts stay in bank 1.
 
 It needs the 32K memory expansion and the firmware of this branch, and works with either APEDSK99 DSR: XMODEM uses the subprograms >14 and >15, which both have (APEDSKPR drops only >16). All the tests pass with both: `APEDSK_DSR=APEDSKPR.DSR` makes the co-simulation start with the printer DSR. In the cartridge menu it is APEDSK TERMINAL. The screens below are named as in the English ROM.
 
@@ -194,7 +194,7 @@ KSCAN restores VDP register 1 from >83D4 at every key (to undo the screen saver)
 For the C64 BBSes, such as Retrocampus (`bbs.retrocampus.com`, port 6510). They speak raw TCP, so Type PETSCII sets Protocol RAW.
 
 - **Screen**: 40 columns. With an F18A: 40-column text mode with 30 rows (R49 >40) and a colour byte for each position (R50 >02), 25 rows for the BBS as on the C64, the status row below, the 16 colours of the C64 in the F18A palette (put back at the end), black background. Without it: 40 × 24 in the two colours of the palette, no status row (the session menu borrows the last row).
-- **Characters**: the screen holds C64 screen codes, 0–127, and 128–255 for the same in reverse. Both sets of the C64 are made at the start of the session (`PFONT`, bank 3): letters, digits and signs from the menus' font, so they look like the rest of the terminal; the 64 graphics (lines, corners, quarters, blocks, checkerboards, suits) drawn for the 6-pixel cell in `ROM/special.py`, not copied from the Commodore character ROM. Codes 14 and 142 change set, and the whole screen changes with it, as on the C64.
+- **Characters**: the screen holds C64 screen codes, 0–127, and 128–255 for the same in reverse. Both sets of the C64 are made at the start of the session (`PFONT`, bank 2): letters, digits and signs from the menus' font, so they look like the rest of the terminal; the 64 graphics (lines, corners, quarters, blocks, checkerboards, suits) drawn for the 6-pixel cell in `ROM/special.py`, not copied from the Commodore character ROM. Codes 14 and 142 change set, and the whole screen changes with it, as on the C64.
 - **Codes received**: printable 32–127 and 160–255 (made into screen codes); colours 5, 28, 30, 31, 129, 144, 149–159; reverse 18 / 146 (off at RETURN too); cursor 17 / 145 / 29 / 157; 19 HOME, 147 CLR; 13 and 141 RETURN; 20 DEL and 148 INST (the rest of the row moves); the rest is ignored. Writing in the last column goes on to the next row, and the screen scrolls, as on the C64.
 - **Keys**: letters as the C64 sends them: in the upper-case set both cases send 65–90; in the lower-case set capitals send 193–218. ENTER 13, FCTN-S and FCTN-1 DEL (20), FCTN-2 INST (148), FCTN-E / X / D up, down, right (145, 17, 29), FCTN-4 CLR (147), FCTN-5 HOME (19), CTRL-A … CTRL-Z 1–26.
 - The cursor is the character under it in reverse. The status row is written in screen codes.
@@ -213,7 +213,7 @@ The British videotex: 40 × 24, the pages of Prestel and of the Viewdata BBSes s
   - double height and flashing are shown as normal text; conceal hides for good (there is no reveal key).
 - Attributes come as ESC and a letter, or as the bytes >80–>9F; the 8th bit of the others (parity) is dropped.
 - **Cursor**: BS, HT, LF, VT move it and wrap around the page (no scrolling: LF from the last row goes to the first); FF clears, CR, RS home; DC1 / DC4 show and hide it (hidden at first). Writing in the last column goes on to the next row.
-- **Characters** (`VDFONT`, bank 3): >20–>7F from the menus' font with the national ones: UK `£ ← ½ → ↑ # – ¼ ‖ ¾ ÷` and a block, Italian `£ $ é ° ç → ↑ # ù à ò è ì` and a block; the mosaics computed, >80–>BF contiguous, >C0–>FF separated (2 × 3 blocks: 3 pixels wide, rows 3, 3 and 2).
+- **Characters** (`VDFONT`, bank 2): >20–>7F from the menus' font with the national ones: UK `£ ← ½ → ↑ # – ¼ ‖ ¾ ÷` and a block, Italian `£ $ é ° ç → ↑ # ù à ò è ì` and a block; the mosaics computed, >80–>BF contiguous, >C0–>FF separated (2 × 3 blocks: 3 pixels wide, rows 3, 3 and 2).
 - **Keys**: ENTER and `#` send `_` (>5F, the `#` key of Prestel), `*` as it is; FCTN-S, FCTN-D, FCTN-X, FCTN-E send BS, HT, LF, VT; CTRL-M sends CR.
 - Telnet by default; RAW for the BBSes that speak plain TCP.
 

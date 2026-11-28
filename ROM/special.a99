@@ -1,5 +1,5 @@
 ********************************************************************************
-* special.a99 - APEDSK TERMINAL, bank 3: what PETSCII and Viewdata need besides
+* special.a99 - APEDSK TERMINAL, bank 2: what PETSCII and Viewdata need besides
 * the terminal of bank 1: their fonts, their palettes, the Viewdata page
 *
 * The fonts are made from the menus' font (kept at FONTSV by TERM) and the
@@ -468,7 +468,7 @@ VSHOLD SETO @VHOLD
        B    *R11
 
 ********************************************************************************
-* data (bank 3)
+* data (bank 2)
 ********************************************************************************
 B1V    BYTE 1
 * PETSCII screen codes 0-63 -> the menus' font (1, 2: the arrows of PGFX)

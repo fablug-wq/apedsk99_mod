@@ -1,7 +1,7 @@
 ********************************************************************************
 * term.a99 - APEDSK TERMINAL, bank 1: the terminal (telnet or raw TCP, ANSI,
 * the screen in 40, 64 or 80 columns; PETSCII in pet.a99, Viewdata in
-* special.a99 of bank 3); the file transfers are in xmodem.a99 (bank 3)
+* special.a99 of bank 2); the file transfers are in xmodem.a99 (bank 2)
 ********************************************************************************
 ********************************************************************************
 * terminal
@@ -120,7 +120,7 @@ TI64   LI   R0,64                     * 64 columns: bitmap mode, 4 x 8 cells
        BL   @BMINIT
 TI2    MOV  @TYPEM,R0                 * PETSCII, Viewdata: the font, the colours
        JEQ  TI2A
-       BL   @FAR3
+       BL   @FAR2
        DATA SPINIT
        JMP  TI2B
 TI2A   BL   @MKATTR
@@ -187,7 +187,7 @@ DE1    DEC  R0
        B    @PET
 DE2    DECT R10
        MOV  R11,*R10
-       BL   @FAR3
+       BL   @FAR2
        DATA VDBYTE
        MOV  *R10+,R11
        B    *R11
@@ -198,7 +198,7 @@ VDDRAW MOV  @TYPEM,R0
        B    *R11
 VDD1   DECT R10
        MOV  R11,*R10
-       BL   @FAR3
+       BL   @FAR2
        DATA VDFLSH
        MOV  *R10+,R11
        B    *R11
@@ -395,12 +395,12 @@ TMENU  DECT R10
        JMP  TM9
 TM1    CI   R0,'D'
        JNE  TM1U
-       BL   @FAR3
+       BL   @FAR2
        DATA XDOWN
        JMP  TM2
 TM1U   CI   R0,'U'
        JNE  TM2
-       BL   @FAR3
+       BL   @FAR2
        DATA XUP
 TM2    MOV  @SSTAT,R0                 * the status row back, or the row blank
        JNE  TM3
@@ -1421,9 +1421,9 @@ FI2    MOV  *R3+,R0
        JEQ  FI3
        BL   @VWTR
        JMP  FI2
-FI3    MOV  @TYPEM,R0                 * PETSCII, Viewdata: their palettes (bank 3)
+FI3    MOV  @TYPEM,R0                 * PETSCII, Viewdata: their palettes (bank 2)
        JEQ  FI3A
-       BL   @FAR3
+       BL   @FAR2
        DATA SPPAL
        JMP  FI5A
 FI3A   MOV  @COLR,R0

@@ -1,5 +1,5 @@
 ********************************************************************************
-* xmodem.a99 - APEDSK TERMINAL, bank 3: XMODEM download and upload
+* xmodem.a99 - APEDSK TERMINAL, bank 2: XMODEM download and upload
 *
 * Download: CRC ('C'; after four silent tries the checksum, NAK), blocks of
 * 128 (SOH) or 1024 (STX). A file that starts with a TIFILES header is made
