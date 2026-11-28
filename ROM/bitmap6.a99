@@ -17,27 +17,133 @@
 B6Y0   EQU  0                         * the first pixel line
 R2LB   EQU  WS+5                      * the low byte of R2
 
-* the font made 7 rows tall: a glyph that is blank on top and uses the bottom
-* row (descenders, lower blocks and lines) moves up one row, the others keep
-* rows 0-5 and row 6 takes row 7 too (vertical lines stay joined)
-FNT7   LI   R1,FONT64
-       LI   R2,256
-FN1    MOVB *R1,R0
-       JNE  FN3
-       MOVB @7(R1),R0
-       JEQ  FN3
-       LI   R3,7                      * up one row
-FN2    MOVB @1(R1),*R1+
+* the font made 7 rows tall (FONT64, in place): a letter, digit or sign takes
+* rows 0-5 and row 6 stays blank, so that a pixel always parts two rows of
+* text and an inverse cell keeps its letter whole. From the 8 rows: a glyph
+* that uses the bottom row (a descender) drops the blank top row, any other
+* drops the blank bottom row; of the 7 left, a blank top row goes (lower case,
+* signs) or else one in the middle (upper case, digits), the one whose pixels
+* the rows next to it have too (3, 2, 4, 1, 5 in turn), else the one with the
+* fewest of its own. Graphics (lines, blocks: CP437 176-223, PETSCII 64-127 but
+* the lower-case set's capitals, and any glyph with both top and bottom rows)
+* keep rows 0-5 and row 6 takes row 7 too, so that they stay joined. PETSCII:
+* 128-255 are the inverse of 0-127.
+FNT7   AI   R10,-20                   * R4-R9, 8 bytes for a glyph
+       MOV  R4,*R10
+       MOV  R5,@2(R10)
+       MOV  R6,@4(R10)
+       MOV  R7,@6(R10)
+       MOV  R8,@8(R10)
+       MOV  R9,@10(R10)
+       LI   R1,FONT64
+       CLR  R5                        * the code
+FN1    MOV  R1,R2                     * the 6 pixels shown only
+       LI   R3,4
+FN0    MOV  *R2,R0
+       ANDI R0,>FCFC
+       MOV  R0,*R2+
        DEC  R3
-       JNE  FN2
-       INC  R1
-       JMP  FN4
-FN3    MOVB @7(R1),R0
+       JNE  FN0
+       MOV  @TYPEM,R0
+       JEQ  FNA
+       CI   R5,64                     * PETSCII
+       JL   FNT
+       MOV  @PLOWER,R0
+       JEQ  FNG
+       CI   R5,65
+       JL   FNG
+       CI   R5,90
+       JH   FNG
+       JMP  FNT
+FNA    CI   R5,176                    * ANSI
+       JL   FNT
+       CI   R5,223
+       JH   FNT
+FNG    MOVB @7(R1),R0                 * graphics
        SOCB R0,@6(R1)
-       AI   R1,8
-FN4    DEC  R2
-       JNE  FN1
+       JMP  FNN
+FNT    MOVB *R1,R0                    * top and bottom rows: graphics too
+       JEQ  FT1
+       MOVB @7(R1),R0
+       JNE  FNG
+FT1    MOV  R10,R2                    * the glyph aside
+       AI   R2,12
+       MOV  R1,R3
+       LI   R4,4
+FT2    MOV  *R3+,*R2+
+       DEC  R4
+       JNE  FT2
+       AI   R2,-8                     * R2: the 7 rows
+       CLR  R6                        * R6: a descender
+       MOVB @7(R2),R0
+       JEQ  FT3
+       INC  R2
+       SETO R6
+FT3    CLR  R4                        * R4: the row to drop
+       MOV  R6,R6
+       JNE  FT4
+       MOVB *R2,R0
+       JEQ  FT8
+FT4    LI   R7,>7FFF                  * the fewest pixels lost so far
+       LI   R8,FNORD
+FT5    MOVB *R8+,R3
+       JEQ  FT8
+       SRL  R3,8
+       A    R2,R3
+       MOVB @-1(R3),R0                * the rows next to it
+       SOCB @1(R3),R0
+       MOVB *R3,R9
+       SZCB R0,R9                     * its pixels they have not
+       ANDI R9,>FC00
+       CLR  R0
+FT6    SLA  R9,1
+       JNC  FT7
+       INC  R0
+FT7    MOV  R9,R9
+       JNE  FT6
+       C    R0,R7
+       JHE  FT5
+       MOV  R0,R7
+       S    R2,R3
+       MOV  R3,R4
+       JMP  FT5
+FT8    CLR  R3                        * the 6 rows kept, row 6 and 7 blank
+FT9    C    R3,R4
+       JEQ  FT10
+       MOVB *R2,*R1+
+FT10   INC  R2
+       INC  R3
+       CI   R3,7
+       JL   FT9
+       CLR  R0
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       JMP  FN9
+FNN    AI   R1,8
+FN9    INC  R5
+       MOV  @TYPEM,R0
+       JEQ  FN10
+       CI   R5,128                    * PETSCII: the inverse
+       JL   FN1
+       LI   R2,FONT64
+       LI   R3,512
+FN11   MOV  *R2+,R0
+       INV  R0
+       MOV  R0,*R1+
+       DEC  R3
+       JNE  FN11
+       JMP  FN12
+FN10   CI   R5,256
+       JL   FN1
+FN12   MOV  *R10,R4
+       MOV  @2(R10),R5
+       MOV  @4(R10),R6
+       MOV  @6(R10),R7
+       MOV  @8(R10),R8
+       MOV  @10(R10),R9
+       AI   R10,20
        B    *R11
+FNORD  BYTE 3,2,4,1,5,0               * the middle rows, in turn
 
 * at the start (after BMINIT): a blank shadow; 40x25 COL (COLM 5): colours at
 * >0000 and patterns at >2000 (6K each, full tables), so that the only lines

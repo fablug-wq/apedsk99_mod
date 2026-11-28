@@ -969,6 +969,9 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[3], "NAWS 40x26")
             self.assertIn("ANSI 40x26", r[26])
             self.assertIn("F9 MENU", r[26])
+            font = m.ram(0xA000, 2048)                                 # text: 6 rows and a blank one
+            self.assertEqual([font[69 * 8 + i] & 0xFC != 0 for i in range(7)], [True] * 6 + [False])
+            self.assertTrue(all(font[179 * 8 + i] & 0xFC for i in range(7)))   # a line: joined
             m.type("ANSI\r")
             wait27(m, "ANSI DONE")
             r = rows27(m)
@@ -997,6 +1000,9 @@ class TestRom(unittest.TestCase):
             wait27(m, "RAW READY", pet=True)
             r = rows27(m, pet=True)
             self.assertIn("127.0.0.1:2325 PETSCII", r[25])
+            font = m.ram(0xA000, 2048)                                 # E: 6 rows, the inverse whole
+            self.assertEqual([font[5 * 8 + i] & 0xFC != 0 for i in range(7)], [True] * 6 + [False])
+            self.assertEqual(font[133 * 8 + 6] & 0xFC, 0xFC)
             m.type("PETSCII\r")
             wait27(m, "PETSCII DONE", pet=True)
             r = rows27(m, pet=True)
