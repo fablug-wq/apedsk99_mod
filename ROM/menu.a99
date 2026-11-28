@@ -565,10 +565,12 @@ PC6    BL   @PC80
 PC7    SWPB R6
        MOVB R6,*R5
        CI   R1,3                      * the type: its protocol (PETSCII raw,
-       JNE  PCX                       * the others telnet), PETSCII and
-       CLR  R0                        * Viewdata in 40 columns
-       CI   R6,>0100
+       JNE  PCX                       * the others telnet; PETSCII echo NO:
+       CLR  R0                        * the BBS echoes), PETSCII and Viewdata
+       CI   R6,>0100                  * in 40 columns
        JNE  PC8
+       LI   R0,>0200
+       MOVB R0,@PENT+E.ECHO
        LI   R0,>0100
 PC8    MOVB R0,@PENT+E.PROT
        MOVB R6,R6

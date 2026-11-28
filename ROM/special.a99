@@ -59,6 +59,12 @@ SPP2    MOVB *R1+,@VDPWD
        JNE  SPP2
        LI   R0,>2F00
        BL   @VWTR
+       LI   R0,>07F0                  * R7: light grey (PETSCII) or white
+       MOV  @TYPEM,R1                 * (Viewdata) on black, so the text shows
+       DEC  R1                        * also where the colour of the position
+       JEQ  SPP3                      * is not used
+       LI   R0,>0770
+SPP3   BL   @VWTR
        MOV  *R10+,R11
        B    *R11
 PALC64 BYTE >00,>00,>0F,>FF,>08,>33,>06,>BB,>08,>49,>05,>A4,>04,>38,>0B,>C7

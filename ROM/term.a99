@@ -1423,8 +1423,6 @@ FI2    MOV  *R3+,R0
        JMP  FI2
 FI3    MOV  @TYPEM,R0                 * PETSCII, Viewdata: their palettes (bank 3)
        JEQ  FI3A
-       LI   R0,>0700
-       BL   @VWTR
        BL   @FAR3
        DATA SPPAL
        JMP  FI5A
