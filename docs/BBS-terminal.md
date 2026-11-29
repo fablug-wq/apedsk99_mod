@@ -62,7 +62,7 @@ Sources:
 
 Banks 1 and 2 call each other with `FAR1` / `FAR2`, bank 1 calls bank 3 with `FAR3` (a routine address after the call): XMODEM uses the status row of bank 1, the terminal the fonts and the Viewdata page of bank 2. A routine of bank 1 called from bank 2 can only read texts of bank 1 or of RAM, so the transfer texts stay in bank 1.
 
-It needs the 32K memory expansion and the firmware of this branch, and works with either APEDSK99 DSR: XMODEM uses the subprograms >14 and >15, which both have (APEDSKPR drops only >16). All the tests pass with both: `APEDSK_DSR=APEDSKPR.DSR` makes the co-simulation start with the printer DSR. In the cartridge menu it is APEDSK TERMINAL. The screens below are named as in the English ROM.
+It needs the 32K memory expansion and the firmware of this mod (`APEDSK99_012n`), and works with either APEDSK99 DSR: XMODEM uses the subprograms >14 and >15, which both have (APEDSKPR drops only >16). All the tests pass with both: `APEDSK_DSR=APEDSKPR.DSR` makes the co-simulation start with the printer DSR. In the cartridge menu it is APEDSK TERMINAL. The screens below are named as in the English ROM.
 
 ### Using it
 
@@ -283,7 +283,7 @@ It does: a firmware check (CLOSE, then RECV with the >FE sentinel), CONNECT to t
 
 Steps:
 
-1. Upload the sketch from this branch to the Arduino.
+1. Upload the sketch `Arduino/APEDSK99_012n` to the Arduino.
 2. Copy `NETTEST.DSK` into the `DISKS` folder of the SD card.
 3. Extended BASIC with 32K: `CALL MDSK(1,"NETTEST")`, then `RUN "DSK1.NETTEST"`.
 4. At `HOST[:PORTA]?` type a BBS address, or the PC running the fake BBS: `python3 harness/fake_bbs.py 2323 0.0.0.0` on the PC, `192.168.1.x:2323` on the TI.

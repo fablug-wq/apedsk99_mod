@@ -1,22 +1,21 @@
-# APEDSK99 mod – branch `bbs-terminal`: network terminal (work in progress)
+# APEDSK99 mod – virtual printer and network terminal
 
-A modification of [APEDSK99](https://github.com/jambuur/APEDSK99) by Jochen Buur, the Arduino-based disk controller for the TI-99/4A.
+A modification of [APEDSK99](https://github.com/jambuur/APEDSK99) by Jochen Buur, the Arduino-based disk controller for the TI-99/4A. It adds:
 
-**This branch** adds to the firmware four commands that let a TI program connect to a telnet BBS (or any TCP service) through the APEDSK99 Ethernet shield, and **APEDSK TERMINAL**, a terminal cartridge that uses them. The `main` branch has the virtual printer only.
+- **APEDSKPR**, a second DSR that emulates a printer on `PIO` and `RS232`. Whatever the TI prints goes to a file on the SD card, and when the file is closed it is sent to the FTP server already configured for APEDSK99.
+- Four firmware commands that let a TI program connect to a telnet BBS (or any TCP service) through the APEDSK99 Ethernet shield, and **APEDSK TERMINAL**, a terminal cartridge that uses them.
 
 | Part | Status |
 |---|---|
-| Firmware commands >70–>73 (CONNECT, SEND, RECV, CLOSE) | done, tested in the PC harness and in the co-simulation; not yet tested on real hardware |
-| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27, 40 × 25 in colour or 64 × 24 on the TMS9918 (all but the first in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 or 40 × 25 in colour (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services; tested on the emulated console with the real firmware and DSR; 1.0 tested on real hardware |
-| DSRs | unchanged: the commands work with both `APEDSK99.DSR` and `APEDSKPR.DSR` |
+| APEDSKPR DSR (virtual printer) | tested on real hardware |
+| Firmware commands >70–>73 (CONNECT, SEND, RECV, CLOSE) | tested on real hardware (W5100 shield), in the PC harness and in the co-simulation |
+| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27, 40 × 25 in colour or 64 × 24 on the TMS9918 (all but the first in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 or 40 × 25 in colour (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services. Tested on real hardware with the TMS9918 (ANSI and PETSCII, also on Retrocampus BBS); the F18A modes and Viewdata so far only on the emulated console, with the real firmware and DSR |
 
-The firmware is compatible with the existing DSRs, and printing, `FGET`, `FPUT` and `TIME` keep working, also during a telnet session. It adds about 390 bytes of flash (about 440 left on the Uno). Details: [Network terminal commands](#network-terminal-commands-work-in-progress) below.
+The firmware is compatible with both DSRs, and printing, `FGET`, `FPUT` and `TIME` keep working, also during a telnet session. The network commands add about 390 bytes of flash (about 440 left on the Uno). Details: [Network terminal commands](#network-terminal-commands) below.
+
+**Upgrading from an earlier version of this mod:** the sketch is now `Arduino/APEDSK99_012n` (it was `APEDSK99_012s`, the name of the original). The version with the printer only, before the network terminal, is the tag [`12p-printer-only`](https://github.com/fablug-wq/apedsk99_mod/tree/12p-printer-only).
 
 To try it without the hardware: `harness/run.sh` (needs g++ and Python 3), or the co-simulation in `harness/cosim` and `ROM/test_rom.py` (needs [ti99-headless](https://github.com/fablug-wq/ti99-headless) 0.2.3 or later). On the hardware: the Extended BASIC test program `NETTEST`, see [Hardware test](docs/BBS-terminal.md#hardware-test-nettest).
-
-## The virtual printer (also in `main`)
-
-The branch keeps everything from `main`: a second DSR, **APEDSKPR**, that emulates a printer on `PIO` and `RS232`. Whatever the TI prints goes to a file on the SD card, and when the file is closed it is sent to the FTP server already configured for APEDSK99.
 
 ## Contents
 
@@ -112,7 +111,7 @@ The DSR adds `PIO` and `RS232` to the device chain after `DSK3`; both use the sa
 
 Arduino errors are passed back through `CALLST` and become error 6 in the PAB. Unsupported opcodes return error 3.
 
-## Network terminal commands (work in progress)
+## Network terminal commands
 
 Four firmware commands let a TI program open a TCP connection, for example to a telnet BBS. The terminal cartridge that uses them, APEDSK TERMINAL, and its design: `docs/BBS-terminal.md`. They need no DSR support: the program writes `CALLBF` and `ACOMND` directly, so they work with either DSR. Bytes are raw (no TI BASIC screen bias). The firmware is only a pipe: telnet negotiation and the screen are up to the TI program.
 
@@ -127,9 +126,16 @@ Four firmware commands let a TI program open a TCP connection, for example to a 
 - A drop by the other side shows up as RECV = >FF once all received data has been read. Right after the drop SEND may still report success.
 - Detecting older firmware: write >FE to `CALLBF` and send RECV. Older firmware ignores the command and leaves the >FE in place.
 
+### What the network needs
+
+Only the shield on the home network: no FTP server is needed for the terminal.
+
+- The shield's IP address is the one APEDSK99 already uses, set with `CALL ACFG` of the standard DSR and kept in the Arduino's EEPROM. It is fixed (no DHCP): it must be free and in the home network (for example `192.168.1.x`).
+- The firmware takes the router to be at the same address with the last number 1 (for example `192.168.1.1`): it is the gateway to the Internet and the DNS server for host names. With the router at another address only BBSes on the home network work, given by their dotted IP address.
+
 ## APEDSK TERMINAL
 
-Load `ROM/APETERM8.bin` as a 32K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and the firmware of this branch it appears as APEDSK TERMINAL in the menu. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
+Load `ROM/APETERM8.bin` as a 32K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and this firmware it appears as APEDSK TERMINAL in the menu. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
 
 ## Building
 
