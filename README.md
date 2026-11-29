@@ -1,8 +1,22 @@
-# APEDSK99 mod – virtual PIO / RS232 printer
+# APEDSK99 mod – branch `bbs-terminal`: network terminal (work in progress)
 
 A modification of [APEDSK99](https://github.com/jambuur/APEDSK99) by Jochen Buur, the Arduino-based disk controller for the TI-99/4A.
 
-It adds a second DSR, **APEDSKPR**, that emulates a printer on `PIO` and `RS232`. Whatever the TI prints goes to a file on the SD card, and when the file is closed it is sent to the FTP server already configured for APEDSK99.
+**This branch** adds to the firmware four commands that let a TI program connect to a telnet BBS (or any TCP service) through the APEDSK99 Ethernet shield, and **APEDSK TERMINAL**, a terminal cartridge that uses them. The `main` branch has the virtual printer only.
+
+| Part | Status |
+|---|---|
+| Firmware commands >70–>73 (CONNECT, SEND, RECV, CLOSE) | done, tested in the PC harness and in the co-simulation; not yet tested on real hardware |
+| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27, 40 × 25 in colour or 64 × 24 on the TMS9918 (all but the first in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 or 40 × 25 in colour (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services; tested on the emulated console with the real firmware and DSR; 1.0 tested on real hardware |
+| DSRs | unchanged: the commands work with both `APEDSK99.DSR` and `APEDSKPR.DSR` |
+
+The firmware is compatible with the existing DSRs, and printing, `FGET`, `FPUT` and `TIME` keep working, also during a telnet session. It adds about 390 bytes of flash (about 440 left on the Uno). Details: [Network terminal commands](#network-terminal-commands-work-in-progress) below.
+
+To try it without the hardware: `harness/run.sh` (needs g++ and Python 3), or the co-simulation in `harness/cosim` and `ROM/test_rom.py` (needs [ti99-headless](https://github.com/fablug-wq/ti99-headless) 0.2.3 or later). On the hardware: the Extended BASIC test program `NETTEST`, see [Hardware test](docs/BBS-terminal.md#hardware-test-nettest).
+
+## The virtual printer (also in `main`)
+
+The branch keeps everything from `main`: a second DSR, **APEDSKPR**, that emulates a printer on `PIO` and `RS232`. Whatever the TI prints goes to a file on the SD card, and when the file is closed it is sent to the FTP server already configured for APEDSK99.
 
 ## Contents
 
@@ -13,7 +27,14 @@ It adds a second DSR, **APEDSKPR**, that emulates a printer on `PIO` and `RS232`
 | `SD/CALLHLPP.TXT` | help screen for the new DSR (`CALL AHLP`) |
 | `TI/APEDSK99.a99` | source of the original DSR |
 | `TI/APEDSKPR.a99` | source of the new DSR |
-| `Arduino/APEDSK99_012s/` | Arduino sketch with the printer commands added |
+| `TI/NETTEST.xb`, `SD/DISKS/NETTEST.DSK` | Extended BASIC test terminal for the network commands, as source and on a disk image |
+| `Arduino/APEDSK99_012n/` | Arduino sketch 0.12n: the original 0.12s with the printer and network terminal commands added |
+| `harness/` | PC test harness: the sketch on mock hardware, a fake telnet BBS, flash measurement |
+| `docs/BBS-terminal.md` | design notes for the network terminal (firmware and terminal program) |
+| `docs/terminal-mockup.html` | the early mockups of the terminal screens |
+| `docs/screenshots/` | APEDSK TERMINAL in the emulator |
+| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `special.a99`, `bitmap6.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
+| `harness/cosim/` | co-simulation: the real firmware as the APEDSK99 card of an emulated TI |
 
 The first commit holds the original files unchanged, so a `git diff` against it shows exactly what was modified.
 
@@ -31,7 +52,7 @@ The DSR space was almost full, so to make room for the printer this DSR keeps on
 ## Installation
 
 1. Copy `SD/APEDSKPR.DSR` and `SD/CALLHLPP.TXT` to the root of the SD card, next to `APEDSK99.DSR` and `CALLhlp.txt`.
-2. Upload the sketch in `Arduino/APEDSK99_012s` to the Arduino Uno. It needs the libraries from the original project. The same firmware works with both DSRs: it reads the DSR version (`v12s` or `v12p`) to pick the right help file.
+2. Upload the sketch in `Arduino/APEDSK99_012n` to the Arduino Uno. It needs the libraries from the original project. The same firmware works with both DSRs: it reads the DSR version (`v12s` or `v12p`) to pick the right help file.
 
 ## Usage
 
@@ -91,11 +112,34 @@ The DSR adds `PIO` and `RS232` to the device chain after `DSK3`; both use the sa
 
 Arduino errors are passed back through `CALLST` and become error 6 in the PAB. Unsupported opcodes return error 3.
 
+## Network terminal commands (work in progress)
+
+Four firmware commands let a TI program open a TCP connection, for example to a telnet BBS. The terminal cartridge that uses them, APEDSK TERMINAL, and its design: `docs/BBS-terminal.md`. They need no DSR support: the program writes `CALLBF` and `ACOMND` directly, so they work with either DSR. Bytes are raw (no TI BASIC screen bias). The firmware is only a pipe: telnet negotiation and the screen are up to the TI program.
+
+| Code | Command | TI → `CALLBF` | Result |
+|---|---|---|---|
+| >70 | CONNECT | `host[:port]` + >00, max 31 characters; host name or dotted IP; default port 23 | `CALLST` >FF ok, 2 = can't connect |
+| >71 | SEND | [0] = n (1–31), [1..n] data | `CALLST` >FF ok, 2 = not connected |
+| >72 | RECV | — | [0] = n (0 = nothing yet, >FF = connection closed), [1..n] data |
+| >73 | CLOSE | — | `CALLST` >FF |
+
+- The connection stays open between commands, and printing, `FGET`, `FPUT` and `TIME` can run during a session. The W5100 has 4 sockets: telnet, NTP, FTP control and FTP data use all of them during a transfer.
+- A drop by the other side shows up as RECV = >FF once all received data has been read. Right after the drop SEND may still report success.
+- Detecting older firmware: write >FE to `CALLBF` and send RECV. Older firmware ignores the command and leaves the >FE in place.
+
+## APEDSK TERMINAL
+
+Load `ROM/APETERM8.bin` as a 32K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and the firmware of this branch it appears as APEDSK TERMINAL in the menu. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
+
 ## Building
 
 - **DSR:** `xas99.py -R -b TI/APEDSKPR.a99 -o APEDSKPR.bin` ([xdt99](https://github.com/endlos99/xdt99)), then pad with zeros to 8192 bytes. Assembled the same way, the original source is byte-identical to `APEDSK99.DSR`. The DSR currently uses all but 134 bytes of its space.
-- **Sketch:** Arduino IDE, board Uno. It uses about 97% of flash.
+- **Sketch:** Arduino IDE, board Uno. It uses about 98.5% of flash.
+- **APEDSK TERMINAL:** `ROM/build.sh` (xdt99's `xas99.py`; `XDT99` = its folder): fonts, inverse characters, assembly (four banks), padding and joining into 32K: `APETERM8.bin`; `ROM/build.sh it` for the Italian `APETERMI8.bin`.
+- **PC harness:** `harness/run.sh` compiles the sketch with g++ against mock hardware (DSR RAM, SD card folder, Ethernet on host sockets, FTP folder, fixed NTP time) and tests the terminal commands against `harness/fake_bbs.py`, a fake telnet BBS. The hardware itself (timing, SPI, the W5100) is not simulated.
 
 ## Credits
 
 APEDSK99 is the work of Jochen Buur ([github.com/jambuur/APEDSK99](https://github.com/jambuur/APEDSK99)), released as freeware without restrictions. The disk controller code is based on Thierry Nouspikel's commented disassembly.
+
+The 64-column font of APEDSK TERMINAL (`ROM/font64.py`, `ROM/tasword.py`) is derived from Tasword 3 by Damien Guard ([damieng.com/typography/zx-origins](https://damieng.com/typography/zx-origins/)), licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); the derived font is under the same licence.

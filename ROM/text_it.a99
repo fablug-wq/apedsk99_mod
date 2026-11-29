@@ -1,0 +1,67 @@
+* text_it.a99 - APEDSK TERMINAL: testi della lista delle BBS e delle opzioni in
+* italiano (-D ITALIAN); il popup e i tasti della lista sono in inglese (menu.a99)
+MTITLE TEXT ' APEDSK TERMINAL 1.1'
+       BYTE 0
+MTITLO TEXT ' APEDSK TERMINAL 1.1 '
+       BYTE >FA
+       TEXT ' OPZIONI'
+       BYTE 0
+MBOOK  TEXT 'LISTA DELLE BBS'
+       BYTE 0
+MNONE  TEXT 'Vuota: N per una BBS nuova, L carica.'
+       BYTE 0
+MKEYS3 TEXT '1-3 CAMBIA  F9 INDIETRO'
+       BYTE 0
+MKEYS4 TEXT 'UN TASTO PER TORNARE AL MENU'
+       BYTE 0
+MOPT1  TEXT '1  Palette ...........'
+       BYTE 0
+MOPT2  TEXT '2  Riga di stato .....'
+       BYTE 0
+MOPT3  TEXT '3  Colori ANSI .......'
+       BYTE 0
+MF18Y  TEXT 'F18A: 80 colonne e colori.'
+       BYTE 0
+MF18N  TEXT 'Niente F18A: 40 o 64 colonne, no colori.'
+       BYTE 0
+MFWOK  TEXT 'Firmware APEDSK99: terminale OK'
+       BYTE 0
+MFWT   TEXT 'Il terminale non puo'' partire:'
+       BYTE 0
+MFWOLD TEXT 'il firmware APEDSK99 non ha i comandi'
+       BYTE 0
+MNOAPE TEXT 'APEDSK99 non risponde.'
+       BYTE 0
+MFW2   TEXT 'Serve il firmware del branch'
+       BYTE 0
+MFW3   TEXT 'bbs-terminal (comandi >70->73).'
+       BYTE 0
+MLOAD  TEXT 'FILE:'
+       BYTE 0
+MSAVE  TEXT 'FILE:'
+       BYTE 0
+MADDED TEXT 'Nella lista. S salva il file.'
+       BYTE 0
+MLOADD TEXT 'Caricato.'
+       BYTE 0
+MSAVED TEXT 'Salvato.'
+       BYTE 0
+MDSKER TEXT 'Errore del disco.'
+       BYTE 0
+MEMPTY BYTE 0
+MDELD  TEXT 'Tolta. S salva il file.'
+       BYTE 0
+MYES   TEXT 'SI            '
+       BYTE 0
+MNO    TEXT 'NO            '
+       BYTE 0
+       EVEN
+YNNAM  DATA MNO,MYES
+PALNAM DATA PNM0,PNM1,PNM2
+PNM0   TEXT 'BIANCO SU BLU '
+       BYTE 0
+PNM1   TEXT 'VERDE SU NERO '
+       BYTE 0
+PNM2   TEXT 'NERO SU CIANO '
+       BYTE 0
+       EVEN

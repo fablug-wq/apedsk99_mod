@@ -1,0 +1,10 @@
+* term_en.a99 - APEDSK TERMINAL: the terminal's texts in English (the default)
+HANGK  EQU  'H'                       * the key that hangs up in the session menu
+YESK   EQU  'Y'
+MCLOSD TEXT ' Closed by the BBS. Any key to leave.'
+       BYTE 0
+MBAD   TEXT ' Bad answer from the firmware.'
+       BYTE 0
+MMENU  TEXT ' H=HANG UP D=DOWNLOAD U=UPLOAD'
+       BYTE 0
+       EVEN

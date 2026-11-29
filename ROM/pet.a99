@@ -1,0 +1,212 @@
+********************************************************************************
+* pet.a99 - APEDSK TERMINAL, bank 1: PETSCII (Commodore 64) on the screen
+*
+* 40 columns: with the F18A 25 rows and the 16 colours (40-column text mode,
+* a colour byte for each position), without it 24 rows in two colours. The
+* screen holds C64 screen codes: 0-127 the set (made by PFONT, bank 2), 128-
+* 255 the same in reverse. The cursor wraps and scrolls as on the C64.
+********************************************************************************
+* R1 = received byte
+PET    LI   R2,PETCOL                 * a colour: (code, C64 colour)
+QE1    MOV  *R2+,R0
+       JEQ  QE2
+       MOV  *R2+,R3
+       C    R0,R1
+       JNE  QE1
+       MOV  R3,@PCOLR
+       MOV  @COLM,R0                  * 40x25 COL: the 9918's colour on black
+       CI   R0,5
+       JNE  QE1B
+       MOVB @C64TI(R3),R3
+       SRL  R3,8
+       SLA  R3,4
+       ORI  R3,1
+       JMP  QE1C
+QE1B   SLA  R3,4
+QE1C   MOV  R3,@CATTR
+       B    *R11
+QE2    LI   R2,PETCTL                 * a control code: (code, routine)
+QE3    MOV  *R2+,R0
+       JEQ  QE4
+       MOV  *R2+,R3
+       C    R0,R1
+       JNE  QE3
+       B    *R3
+QE4    CI   R1,32                     * printable: 32-127, 160-255
+       JL   QE9
+       MOV  R1,R0
+       CI   R1,64
+       JL   QSC
+       CI   R1,96
+       JHE  QE5
+       AI   R0,-64                    * 64-95 -> 0-31
+       JMP  QSC
+QE5    CI   R1,128
+       JHE  QE6
+       AI   R0,-32                    * 96-127 -> 64-95
+       JMP  QSC
+QE6    CI   R1,160
+       JL   QE9
+       CI   R1,192
+       JHE  QE7
+       AI   R0,-64                    * 160-191 -> 96-127
+       JMP  QSC
+QE7    AI   R0,-128                   * 192-254 -> 64-126, 255 -> 94 (pi)
+       CI   R1,255
+       JNE  QSC
+       LI   R0,94
+QSC    MOV  @PREV,R2
+       JEQ  QSC1
+       ORI  R0,>80
+QSC1   DECT R10
+       MOV  R11,*R10
+       MOV  R0,R1
+       MOV  @ROW,R5
+       MOV  @COL,R6
+       BL   @PUTAT
+       MOV  *R10+,R11
+PRGHT  INC  @COL                      * right; at the end of the row, the next
+       MOV  @COL,R0
+       CI   R0,40
+       JL   QE9
+       CLR  @COL
+       B    @LF
+QE9    B    *R11
+
+PCR    CLR  @PREV                     * RETURN: reverse off, the next row
+       CLR  @COL
+       B    @LF
+PHOME  CLR  @ROW
+       CLR  @COL
+       B    *R11
+PUP    MOV  @ROW,R0
+       JEQ  QE9
+       DEC  @ROW
+       B    *R11
+PLEFT  MOV  @COL,R0
+       JEQ  QL1
+       DEC  @COL
+       B    *R11
+QL1    MOV  @ROW,R0
+       JEQ  QE9
+       DEC  @ROW
+       LI   R0,39
+       MOV  R0,@COL
+       B    *R11
+PRVS   SETO @PREV
+       B    *R11
+PRVOF  CLR  @PREV
+       B    *R11
+PLOW   SETO @PLOWER                   * the other set: the whole screen changes
+       JMP  PSET
+PUPP   CLR  @PLOWER
+PSET   DECT R10
+       MOV  R11,*R10
+       BL   @FAR2
+       DATA PFONT
+       BL   @FNT7B
+       MOV  *R10+,R11
+       B    *R11
+
+* DEL: the character before the cursor out, the rest of the row to the left;
+* INST: a space at the cursor, the rest of the row to the right
+PDEL   MOV  @COL,R6
+       JEQ  QE9
+       DEC  R6
+       MOV  R6,@COL
+       CLR  R7
+       JMP  QSH
+PINS   MOV  @COL,R6
+       SETO R7
+QSH    DECT R10
+       MOV  R11,*R10
+       MOV  @COLM,R0                  * 40 x 27: the shadow row, drawn again
+       CI   R0,4
+       JHE  QSHB
+       CLR  R9                        * the names, then the colours
+QSH1   MOV  @ROW,R3
+       MPY  @ROWB,R3
+       A    R9,R4
+       MOV  R4,R0
+       LI   R1,SCRBUF
+       LI   R2,40
+       BL   @VMBR
+       LI   R1,SCRBUF+39
+       MOV  R7,R7
+       JNE  QSH4
+       LI   R1,SCRBUF                 * to the left
+       A    R6,R1
+       LI   R2,39
+       S    R6,R2
+       JEQ  QSH3
+QSH2   MOVB @1(R1),*R1+
+       DEC  R2
+       JNE  QSH2
+QSH3   BL   @PSHF
+       JMP  QSH7
+QSH4   LI   R2,39                     * to the right
+       S    R6,R2
+       JEQ  QSH6
+QSH5   DEC  R1
+       MOVB *R1,@1(R1)
+       DEC  R2
+       JNE  QSH5
+QSH6   BL   @PSHF
+QSH7   MOV  R4,R0
+       LI   R1,SCRBUF
+       LI   R2,40
+       BL   @VMBW
+       MOV  R9,R9
+       JNE  QSH9
+       MOV  @COLM,R0
+       CI   R0,3
+       JNE  QSH9
+       LI   R9,ATR80
+       JMP  QSH1
+QSH9   MOV  *R10+,R11
+       B    *R11
+QSHB   MOV  @ROW,R3
+       LI   R0,40
+       MPY  R0,R3
+       AI   R4,SHADOW
+       MOV  R4,R1
+       AI   R1,39
+       MOV  R7,R7
+       JNE  QSB3
+       MOV  R4,R1                     * to the left
+       A    R6,R1
+       LI   R2,39
+       S    R6,R2
+       JEQ  QSB2
+QSB1   MOVB @1(R1),*R1+
+       DEC  R2
+       JNE  QSB1
+       JMP  QSB2
+QSB3   LI   R2,39                     * to the right
+       S    R6,R2
+       JEQ  QSB2
+QSB4   DEC  R1
+       MOVB *R1,@1(R1)
+       DEC  R2
+       JNE  QSB4
+QSB2   LI   R0,>2000
+       MOVB R0,*R1
+       MOV  @ROW,R5
+       BL   @FAR3
+       DATA B6ROW
+       MOV  *R10+,R11
+       B    *R11
+* the place R1 left free: a space, or the colour being written
+PSHF   LI   R0,>2000
+       MOV  R9,R9
+       JEQ  QF2
+       MOVB @CATTR+1,R0
+QF2    MOVB R0,*R1
+       B    *R11
+
+* the 16 C64 colours on the TMS9918 (40x25 COL)
+C64TI  BYTE 1,15,6,7,13,12,4,11,9,10,9,14,14,3,5,14
+PETCOL DATA 144,0,5,1,28,2,159,3,156,4,30,5,31,6,158,7
+       DATA 129,8,149,9,150,10,151,11,152,12,153,13,154,14,155,15,0
+PETCTL DATA 13,PCR,141,PCR,147,CLRALL,19,PHOME,17,LF,145,PUP,29,PRGHT
+       DATA 157,PLEFT,18,PRVS,146,PRVOF,14,PLOW,142,PUPP,20,PDEL,148,PINS,0

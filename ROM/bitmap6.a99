@@ -1,0 +1,664 @@
+********************************************************************************
+* bitmap6.a99 - APEDSK TERMINAL, bank 3: 40 x 27 in bitmap mode, without the
+* F18A: 40x27 BW (COLM 4, two colours, 27 rows) and 40x25 COL (COLM 5: the
+* colour of each line of 8 pixels, 26 rows; see B6INIT)
+*
+* Cells of 6 x 7 pixels: 40 columns from pixel 8 (bytes 1-30 of each pixel
+* line, 240 pixels), 27 rows from pixel line 0 (189 lines, 3 left at the
+* bottom). The bitmap is that
+* of the 64 columns (BMINIT: patterns >0000, two colours). A pixel line y,
+* byte b is at (y / 8) * 256 + b * 8 + (y and 7); a cell spans one or two
+* bytes, read, masked and written back.
+*
+* The font is at FONT64 (>A000, free in this mode), 256 x 8 bytes, made 7 rows
+* tall by FNT7. SHADOW (>C000) keeps the code of each cell, for PETSCII's DEL
+* and INST. Bank 1 calls these routines through FAR3.
+********************************************************************************
+B6Y0   EQU  0                         * the first pixel line
+R2LB   EQU  WS+5                      * the low byte of R2
+R4LB   EQU  WS+9
+MIRP   EQU  >D000                     * the mirror of the pixels: 28 rows of 7
+*                                       lines of 30 bytes (5,880)
+MIRC   EQU  >E700                     * COL: of the colours (27 rows, 5,670)
+MOFF   EQU  MIRC-MIRP
+SPF    EQU  >8380                     * the flush loop in the scratchpad (40)
+
+* the font made 7 rows tall (FONT64, in place): a letter, digit or sign takes
+* rows 0-5 and row 6 stays blank, so that a pixel always parts two rows of
+* text and an inverse cell keeps its letter whole. From the 8 rows: a glyph
+* that uses the bottom row (a descender) drops the blank top row, any other
+* drops the blank bottom row; of the 7 left, a blank top row goes (lower case,
+* signs) or else one in the middle (upper case, digits), the one whose pixels
+* the rows next to it have too (3, 2, 4, 1, 5 in turn), else the one with the
+* fewest of its own. Graphics (lines, blocks: CP437 176-223, PETSCII 64-127 but
+* the lower-case set's capitals, and any glyph with both top and bottom rows)
+* keep rows 0-5 and row 6 takes row 7 too, so that they stay joined. PETSCII:
+* 128-255 are the inverse of 0-127.
+FNT7   AI   R10,-20                   * R4-R9, 8 bytes for a glyph
+       MOV  R4,*R10
+       MOV  R5,@2(R10)
+       MOV  R6,@4(R10)
+       MOV  R7,@6(R10)
+       MOV  R8,@8(R10)
+       MOV  R9,@10(R10)
+       LI   R1,FONT64
+       CLR  R5                        * the code
+FN1    MOV  R1,R2                     * the 6 pixels shown only
+       LI   R3,4
+FN0    MOV  *R2,R0
+       ANDI R0,>FCFC
+       MOV  R0,*R2+
+       DEC  R3
+       JNE  FN0
+       MOV  @TYPEM,R0
+       JEQ  FNA
+       CI   R5,64                     * PETSCII
+       JL   FNT
+       MOV  @PLOWER,R0
+       JEQ  FNG
+       CI   R5,65
+       JL   FNG
+       CI   R5,90
+       JH   FNG
+       JMP  FNT
+FNA    CI   R5,176                    * ANSI
+       JL   FNT
+       CI   R5,223
+       JH   FNT
+FNG    MOVB @7(R1),R0                 * graphics
+       SOCB R0,@6(R1)
+       JMP  FNN
+FNT    MOVB *R1,R0                    * top and bottom rows: graphics too
+       JEQ  FT1
+       MOVB @7(R1),R0
+       JNE  FNG
+FT1    MOV  R10,R2                    * the glyph aside
+       AI   R2,12
+       MOV  R1,R3
+       LI   R4,4
+FT2    MOV  *R3+,*R2+
+       DEC  R4
+       JNE  FT2
+       AI   R2,-8                     * R2: the 7 rows
+       CLR  R6                        * R6: a descender
+       MOVB @7(R2),R0
+       JEQ  FT3
+       INC  R2
+       SETO R6
+FT3    CLR  R4                        * R4: the row to drop
+       MOV  R6,R6
+       JNE  FT4
+       MOVB *R2,R0
+       JEQ  FT8
+FT4    LI   R7,>7FFF                  * the fewest pixels lost so far
+       LI   R8,FNORD
+FT5    MOVB *R8+,R3
+       JEQ  FT8
+       SRL  R3,8
+       A    R2,R3
+       MOVB @-1(R3),R0                * the rows next to it
+       SOCB @1(R3),R0
+       MOVB *R3,R9
+       SZCB R0,R9                     * its pixels they have not
+       ANDI R9,>FC00
+       CLR  R0
+FT6    SLA  R9,1
+       JNC  FT7
+       INC  R0
+FT7    MOV  R9,R9
+       JNE  FT6
+       C    R0,R7
+       JHE  FT5
+       MOV  R0,R7
+       S    R2,R3
+       MOV  R3,R4
+       JMP  FT5
+FT8    CLR  R3                        * the 6 rows kept, row 6 and 7 blank
+FT9    C    R3,R4
+       JEQ  FT10
+       MOVB *R2,*R1+
+FT10   INC  R2
+       INC  R3
+       CI   R3,7
+       JL   FT9
+       CLR  R0
+       MOVB R0,*R1+
+       MOVB R0,*R1+
+       JMP  FN9
+FNN    AI   R1,8
+FN9    INC  R5
+       MOV  @TYPEM,R0
+       JEQ  FN10
+       CI   R5,128                    * PETSCII: the inverse
+       JL   FN1
+       LI   R2,FONT64
+       LI   R3,512
+FN11   MOV  *R2+,R0
+       INV  R0
+       MOV  R0,*R1+
+       DEC  R3
+       JNE  FN11
+       JMP  FN12
+FN10   CI   R5,256
+       JL   FN1
+FN12   MOV  *R10,R4
+       MOV  @2(R10),R5
+       MOV  @4(R10),R6
+       MOV  @6(R10),R7
+       MOV  @8(R10),R8
+       MOV  @10(R10),R9
+       AI   R10,20
+       B    *R11
+FNORD  BYTE 3,2,4,1,5,0               * the middle rows, in turn
+
+* at the start (after BMINIT): a blank shadow; 40x25 COL (COLM 5): colours at
+* >0000 and patterns at >2000 (6K each, full tables), so that the only lines
+* reaching the disk buffers (>37D8 on: lines 184-191, right side) are pixels
+* never written, shown black by their colours
+B6INIT DECT R10
+       MOV  R11,*R10
+       LI   R0,SHADOW
+       LI   R1,>2020
+       LI   R2,540
+BI6    MOV  R1,*R0+
+       DEC  R2
+       JNE  BI6
+       CLR  @B6PB
+       CLR  @B6COL
+       MOV  @COLM,R0
+       CI   R0,5
+       JNE  BI9
+       LI   R0,>2000
+       MOV  R0,@B6PB
+       SETO @B6COL
+       LI   R0,>037F                  * colours >0000, patterns >2000
+       BL   @VWTR
+       LI   R0,>0407
+       BL   @VWTR
+       LI   R0,>0701                  * black border
+       BL   @VWTR
+       LI   R0,>2000                  * no pixels (not into the disk buffers)
+       CLR  R1
+       LI   R2,>37D8->2000
+       BL   @VFILL
+       CLR  R0                        * the colours, the last 8 lines black
+       MOV  @CATTR,R1
+       SWPB R1
+       LI   R2,>1700
+       BL   @VFILL
+       LI   R0,>1700
+       LI   R1,>1100
+       LI   R2,256
+       BL   @VFILL
+BI9    CLR  @B6TOP                    * the mirror: rows 0 to ROWS blank
+       CLR  R6
+BI10   MOV  R6,R14
+       BL   @BMROW
+       BL   @BMCLR
+       INC  R6
+       C    R6,@ROWS
+       JLE  BI10
+       MOV  *R10+,R11
+       B    *R11
+
+* the character R1 (low byte) at row R5, column R6, inverse if INVM; keeps R5,
+* R6
+B6PUT  DECT R10
+       MOV  R11,*R10
+       MOV  R5,R3                     * the shadow
+       LI   R0,40
+       MPY  R0,R3
+       A    R6,R4
+       MOV  R1,R0
+       SWPB R0
+       MOVB R0,@SHADOW(R4)
+       MOV  R1,R3                     * the glyph
+       ANDI R3,>00FF
+       SLA  R3,3
+       AI   R3,FONT64
+       CLR  R12
+       MOV  @INVM,R0
+       JEQ  BP61
+       LI   R12,>FC00
+BP61   BL   @B6XY
+       LI   R14,7
+BP62   MOVB *R3+,R4                   * a line: the glyph's bits, the mask
+       ANDI R4,>FC00
+       XOR  R12,R4
+       LI   R15,>FC00
+       MOV  R13,R0
+       JEQ  BP63
+       SRL  R4,0
+       SRL  R15,0
+BP63   MOVB *R9,R0                    * the first byte: the mirror, the VDP
+       SZCB R15,R0
+       SOCB R4,R0
+       MOVB R0,*R9
+       MOVB @R2LB,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       MOV  @B6COL,R0
+       JEQ  BP6A
+       MOVB @CATTR+1,@MOFF(R9)
+       BL   @B6CW
+BP6A   MOV  R15,R0                    * a second byte?
+       ANDI R0,>00FF
+       JEQ  BP64
+       SWPB R4
+       SWPB R15
+       MOVB @1(R9),R0
+       SZCB R15,R0
+       SOCB R4,R0
+       MOVB R0,@1(R9)
+       AI   R2,8
+       MOVB @R2LB,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       MOV  @B6COL,R0
+       JEQ  BP6B
+       MOVB @CATTR+1,@MOFF+1(R9)
+       BL   @B6CW
+BP6B   AI   R2,-8
+BP64   BL   @B6NEXT
+       DEC  R14
+       JNE  BP62
+       MOV  *R10+,R11
+       B    *R11
+
+* the cell R5, R6 inverted (the cursor); keeps R5, R6
+B6INV  DECT R10
+       MOV  R11,*R10
+       BL   @B6XY
+       LI   R14,7
+BV1    LI   R4,>FC00                  * all the bits of the cell flip
+       MOV  R13,R0
+       JEQ  BV2
+       SRL  R4,0
+BV2    MOVB *R9,R0
+       XOR  R4,R0
+       MOVB R0,*R9
+       MOVB @R2LB,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       MOV  R4,R0
+       ANDI R0,>00FF
+       JEQ  BV3
+       SWPB R4
+       MOVB @1(R9),R0
+       XOR  R4,R0
+       MOVB R0,@1(R9)
+       AI   R2,8
+       MOVB @R2LB,@VDPWA
+       MOV  R2,R1
+       ORI  R1,>4000
+       MOVB R1,@VDPWA
+       MOVB R0,@VDPWD
+       AI   R2,-8
+BV3    BL   @B6NEXT
+       DEC  R14
+       JNE  BV1
+       MOV  *R10+,R11
+       B    *R11
+
+* COL: the colour of the pattern byte at R2 (its byte >2000 lower)
+B6CW   MOV  R2,R0
+       AI   R0,->2000+>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       MOVB @CATTR+1,@VDPWD
+       B    *R11
+
+* the address R2 of the next pixel line (R7 the line), R9 in the mirror
+B6NEXT INC  R7
+       INC  R2
+       AI   R9,30
+       MOV  R7,R0
+       ANDI R0,7
+       JNE  BN61
+       AI   R2,256-8
+BN61   B    *R11
+
+* R5 row, R6 column -> R7 the cell's first pixel line, R9 its first byte
+* (* 8), R13 the shift in that byte (0, 2, 4, 6), R2 the line's address, R9
+* the first byte in the mirror; R14, R15 lost
+B6XY   MOV  R5,R7                     * line = 1 + 7 * row
+       SLA  R7,3
+       S    R5,R7
+       AI   R7,B6Y0
+       MOV  R6,R9                     * pixel = 8 + 6 * column
+       SLA  R9,1
+       A    R6,R9
+       SLA  R9,1
+       AI   R9,8
+       MOV  R9,R13
+       ANDI R13,7
+       ANDI R9,>00F8
+       MOV  R7,R2                     * R2: the address of the line
+       ANDI R2,>00F8
+       SLA  R2,5
+       A    R9,R2
+       MOV  R7,R0
+       ANDI R0,7
+       A    R0,R2
+       A    @B6PB,R2
+       MOV  R5,R14                    * R9: the mirror
+       DECT R10
+       MOV  R11,*R10
+       BL   @BMROW
+       SRL  R9,3
+       A    R15,R9
+       AI   R9,MIRP-1
+       MOV  *R10+,R11
+       B    *R11
+
+* R2 rows from row R5: blank (the pixels and the shadow)
+B6CLR  DECT R10
+       MOV  R11,*R10
+       MOV  R2,R14
+       JEQ  BC69
+       MOV  R5,R3                     * the shadow
+       LI   R0,40
+       MPY  R0,R3
+       AI   R4,SHADOW
+       MOV  R2,R3                     * R2 * 40 characters
+       SLA  R3,3
+       MOV  R3,R0
+       SLA  R0,2
+       A    R0,R3
+       LI   R0,>2000
+BC61   MOVB R0,*R4+
+       DEC  R3
+       JNE  BC61
+       BL   @B6SAV
+       MOV  R2,R13                    * (BMCLR loses R2)
+       MOV  R5,R6                     * the mirror's rows
+       MOV  R2,R8
+BC62   MOV  R6,R14
+       BL   @BMROW
+       BL   @BMCLR
+       INC  R6
+       DEC  R8
+       JNE  BC62
+       MOV  R13,R14
+       MOV  R5,R7                     * the pixel lines R7 to R14 - 1
+       SLA  R7,3
+       S    R5,R7
+       AI   R7,B6Y0
+       MOV  R14,R3
+       SLA  R14,3
+       S    R3,R14
+       A    R7,R14
+       MOV  @B6PB,R15                 * the pixels: blank is 0
+       CLR  R12
+       BL   @BFILL
+       MOV  @B6COL,R0                 * COL: the colours, the current one
+       JEQ  BC68
+       CLR  R15
+       MOVB @CATTR+1,R12
+       BL   @BFILL
+BC68   BL   @B6RST
+BC69   MOV  *R10+,R11
+       B    *R11
+
+* R5-R8 and R13 kept (the callers' registers), on the stack
+B6SAV  AI   R10,-10
+       MOV  R5,*R10
+       MOV  R6,@2(R10)
+       MOV  R7,@4(R10)
+       MOV  R8,@6(R10)
+       MOV  R13,@8(R10)
+       B    *R11
+B6RST  MOV  *R10+,R5
+       MOV  *R10+,R6
+       MOV  *R10+,R7
+       MOV  *R10+,R8
+       MOV  *R10+,R13
+       B    *R11
+
+* VDP write address R4 (R0 lost)
+BWA    MOVB @R4LB,@VDPWA
+       MOV  R4,R0
+       ORI  R0,>4000
+       MOVB R0,@VDPWA
+       B    *R11
+
+* lines R7 to R14 - 1 of the table at R15 to the byte R12 (high), bytes 1-30
+* of each line. A whole block of 8 lines is 240 bytes in a row (bytes 8-247
+* of its 256); in a block only in part, the lines of each byte column are.
+BFILL  MOV  R11,R13
+       LI   R5,VDPWD
+       MOV  R7,R2                     * R2: the line
+BF1    C    R2,R14
+       JHE  BF9
+       MOV  R2,R1                     * R1: the end of the block or R14
+       ANDI R1,>FFF8
+       MOV  R1,R4                     * R4: the block's address + 8
+       SLA  R4,5
+       A    R15,R4
+       AI   R4,8
+       AI   R1,8
+       C    R1,R14
+       JLE  BQ2
+       MOV  R14,R1
+BQ2    MOV  R1,R6                     * R6: its lines
+       S    R2,R6
+       LI   R8,30
+       CI   R6,8
+       JNE  BF4
+       BL   @BWA                      * a whole block
+BF3    MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       MOVB R12,*R5
+       DEC  R8
+       JNE  BF3
+       JMP  BF8
+BF4    MOV  R2,R0                     * a part: from line R2 and 7 on
+       ANDI R0,7
+       A    R0,R4
+BF5    BL   @BWA
+       MOV  R6,R3
+BF6    MOVB R12,*R5
+       DEC  R3
+       JNE  BF6
+       AI   R4,8
+       DEC  R8
+       JNE  BF5
+BF8    MOV  R1,R2
+       JMP  BF1
+BF9    B    *R13
+
+* the BBS rows (0 to ROWS - 1) one row up, the last one blank. The mirror is
+* circular: B6TOP, the mirror row shown at the top, moves on, the row that
+* comes in at the bottom is cleared, and the whole screen goes from the mirror
+* to the VDP (the pixels; in COL the colours too)
+B6SCRL DECT R10
+       MOV  R11,*R10
+       LI   R1,SHADOW                 * the shadow
+       MOV  @ROWS,R2
+       DEC  R2
+       LI   R3,40
+       MPY  R3,R2
+       SRL  R3,1                      * words
+       JEQ  BS62
+BS61   MOV  @40(R1),*R1+
+       DEC  R3
+       JNE  BS61
+BS62   BL   @B6SAV
+       MOV  @B6TOP,R0
+       INC  R0
+       C    R0,@ROWS
+       JL   BS63
+       CLR  R0
+BS63   MOV  R0,@B6TOP
+       MOV  @ROWS,R14                 * the new last row: blank
+       DEC  R14
+       BL   @BMROW
+       BL   @BMCLR
+       LI   R3,MIRP
+       MOV  @B6PB,R4
+       BL   @BFLUSH
+       MOV  @B6COL,R0
+       JEQ  BS69
+       LI   R3,MIRC
+       CLR  R4
+       BL   @BFLUSH
+BS69   BL   @B6RST
+       MOV  *R10+,R11
+       B    *R11
+
+* the screen row R14 -> R15 = its row in the mirror * 210 (the status row and
+* the rows after it: row ROWS); R0, R14 lost
+BMROW  C    R14,@ROWS
+       JHE  BM2
+       A    @B6TOP,R14
+       C    R14,@ROWS
+       JL   BM3
+       S    @ROWS,R14
+       JMP  BM3
+BM2    MOV  @ROWS,R14
+BM3    LI   R0,210
+       MPY  R0,R14
+       B    *R11
+
+* the mirror row at R15 (* 210) blank: no pixels, in COL the current colour;
+* R0-R2 lost
+BMCLR  MOV  R15,R1
+       AI   R1,MIRP
+       LI   R2,21                     * 105 words, 5 at a time
+BMC1   CLR  *R1+
+       CLR  *R1+
+       CLR  *R1+
+       CLR  *R1+
+       CLR  *R1+
+       DEC  R2
+       JNE  BMC1
+       MOV  @B6COL,R0
+       JEQ  BMC3
+       MOV  R15,R1
+       AI   R1,MIRC
+       MOVB @CATTR+1,R0
+       MOVB R0,@WS+1
+       LI   R2,21
+BMC2   MOV  R0,*R1+
+       MOV  R0,*R1+
+       MOV  R0,*R1+
+       MOV  R0,*R1+
+       MOV  R0,*R1+
+       DEC  R2
+       JNE  BMC2
+BMC3   B    *R11
+
+* the mirror at R3 (MIRP or MIRC) to the VDP table at R4: the lines of all
+* the rows, the status row included, block by block (8 lines, 256 bytes in a
+* row in the VDP, bytes 8-247 written). For each block the addresses of its 8
+* lines in the mirror go into the loop in the scratchpad (SPF), which writes
+* its 30 byte columns. Lines after the status row: blank (ZROW); in COL never
+* past line 183 (the disk buffers from >37D8). R0-R2, R4-R8, R12-R15 lost
+BFLUSH DECT R10
+       MOV  R11,*R10
+       LI   R0,SPFC                   * the loop to the scratchpad
+       LI   R1,SPF
+BFL0   MOV  *R0+,*R1+
+       CI   R0,SPFE
+       JL   BFL0
+       MOV  @ROWS,R7                  * R7: the lines, 7 * (ROWS + 1)
+       INC  R7
+       MOV  R7,R0
+       SLA  R7,3
+       S    R0,R7
+       LI   R0,192
+       MOV  @B6COL,R1
+       JEQ  BFL1
+       LI   R0,184
+BFL1   C    R7,R0
+       JLE  BFL2
+       MOV  R0,R7
+BFL2   CLR  R12                       * R12: the line
+       CLR  R13                       * R13: its line in the row
+       CLR  R6                        * R6: the row
+       CLR  R14
+       BL   @BMROW
+       MOV  R3,R2                     * R2: the line in the mirror
+       A    R15,R2
+BFL3   LI   R8,8                      * a block: its 8 lines
+       LI   R1,SPF+2
+BFL4   C    R12,R7
+       JHE  BFL6
+       MOV  R2,*R1
+       AI   R2,30
+       INC  R13
+       CI   R13,7
+       JL   BFL7
+       CLR  R13                       * the next row
+       INC  R6
+       MOV  R6,R14
+       BL   @BMROW
+       MOV  R3,R2
+       A    R15,R2
+       JMP  BFL7
+BFL6   LI   R0,ZROW
+       MOV  R0,*R1
+BFL7   INC  R12
+       AI   R1,4
+       DEC  R8
+       JNE  BFL4
+       AI   R4,8                      * its 30 byte columns
+       BL   @BWA
+       AI   R4,256-8
+       LI   R5,VDPWD
+       CLR  R1
+       LI   R8,30
+       BL   @SPF
+       C    R12,R7
+       JL   BFL3
+       MOV  *R10+,R11
+       B    *R11
+
+* the loop of BFLUSH, run from the scratchpad (>8380-83A7: the GPL stacks,
+* unused here; no wait states): the addresses of the 8 lines are written into
+* its instructions; R1 the byte column, R8 the columns
+SPFC   MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       MOVB @0(R1),*R5
+       INC  R1
+       DEC  R8
+       JNE  SPFC
+       B    *R11
+SPFE
+ZROW   DATA 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0     * a blank line (30)
+
+* row R5 drawn again from the shadow (PETSCII DEL and INST)
+B6ROW  DECT R10
+       MOV  R11,*R10
+       CLR  R6
+BW61   MOV  R5,R3
+       LI   R0,40
+       MPY  R0,R3
+       A    R6,R4
+       CLR  R1
+       MOVB @SHADOW(R4),R1
+       SWPB R1
+       BL   @B6PUT
+       INC  R6
+       CI   R6,40
+       JL   BW61
+       MOV  *R10+,R11
+       B    *R11
