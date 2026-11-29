@@ -1022,6 +1022,34 @@ class TestRom(unittest.TestCase):
             hang_up(m, lambda m, s: wait27(m, s, pet=True))
             self.assertEqual(m.vregs()[1] & 0x18, 0x10)
 
+    def test_40x25_col_scroll(self):
+        """40x25 COL scrolling (the mirror in RAM, B6TOP): PETSCII's coloured
+        page moves up whole rows, the pixels and the colours together"""
+        def line(v, base, y):
+            return bytes(v[base + (y >> 3) * 256 + b * 8 + (y & 7)] for b in range(1, 31))
+        with self.machine() as m:
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1, F_COLS: 2})
+            wait27(m, "RAW READY", pet=True)
+            m.type("PETDEMO\r")
+            wait27(m, "YOUR CHOICE", pet=True)
+            m.frames(30)
+            a = m.vram(0, 0x3800)
+            ryc = [i for i, r in enumerate(rows27(m, pet=True)) if "YOUR CHOICE" in r][0]
+            for _ in range(14):                                       # GOT 58 0D, GOT 0D...
+                m.type("X\r")
+                m.frames(90)
+            b = m.vram(0, 0x3800)
+            for n in range(1, ryc - 2):                               # rows moved up
+                top = 7 * (ryc - n)                                    # the page above the replies
+                if all(line(b, 0x2000, y) == line(a, 0x2000, y + 7 * n) for y in range(top)):
+                    break
+            else:
+                self.fail("the page did not move up whole rows")
+            self.assertGreater(top, 21)
+            for y in range(top):
+                self.assertEqual(line(b, 0, y), line(a, 0, y + 7 * n), "colours, line %d" % y)
+            self.assertIn("F9 MENU", rows27(m, pet=True)[25])
+
     def test_40x25_col(self):
         """40x25 COL without the F18A: colours at >0000, patterns at >2000, a colour
         for each line of 8 pixels; PETSCII in the C64's colours on black, ANSI SGR

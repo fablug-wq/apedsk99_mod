@@ -138,6 +138,7 @@ PATBAS EQU  V+>446                    * PETSCII, Viewdata: the patterns' address
 PCOLR  EQU  V+>448                    * PETSCII: the colour (C64 number)
 B6PB   EQU  V+>454                    * 40x27: the pattern table (0, COL >2000)
 B6COL  EQU  V+>456                    * 40x25 COL: colours too
+B6TOP  EQU  V+>458                    * 40 bitmap: the mirror row at the top
 DBGV   EQU  V+>460                    * build.sh debug: values shown in the list
 RECBUF EQU  V+>700                    * 128 bytes
 NAME   EQU  V+>800                    * the line editor's buffer, 40
