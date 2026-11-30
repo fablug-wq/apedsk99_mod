@@ -1,219 +1,219 @@
-# Handoff – APEDSK TERMINAL 1.2: dove siamo e cosa resta
+# Handoff – APEDSK TERMINAL 1.2: status and what is left
 
-Iniziato il 28 novembre 2026 con la 1.1, aggiornato fino al 30 novembre alle 14:40.
+Started on 28 November 2026 with 1.1, updated up to 30 November, 14:40.
 
-Il contesto generale (firmware, canale TI ⇄ Arduino, idee FTP) è in `claude/HANDOFF-idee-rete-FTP.md` (documento del Project su claude.ai, non nel repository); il riferimento tecnico in inglese è `docs/BBS-terminal.md` nel repository.
+The technical reference is `docs/BBS-terminal.md`. Background on the firmware, the TI ⇄ Arduino channel and the FTP ideas is in a separate note kept outside the repository.
 
-Si parla con Fabrizio in italiano; codice, commenti, documentazione e messaggi di commit sono in inglese.
+Code, comments, documentation and commit messages are in English.
 
 ---
 
-## 1. Dove siamo
+## 1. Status
 
 ### Repository
-- github.com/fablug-wq/apedsk99_mod, si lavora su **`main`**, ultimo commit **bd41b2b**.
-- **Tag `12p-printer-only`** su b53e92a: la versione con la sola stampante, prima del terminale. L'ha creato Fabrizio insieme alla release.
-- **Ramo `bbs-terminal`** (8d487ad): è già tutto in `main`. Fabrizio voleva cancellarlo e deve farlo lui da GitHub (Branches → cestino).
-- **Limite della sessione:** il proxy risponde 403 al push di tag e alla cancellazione di rami; li fa Fabrizio. Il push dei rami funziona.
-- **Altre sessioni** possono lavorare sullo stesso repository: prima del push, `git fetch origin main:refs/remotes/origin/main` e rebase.
+- github.com/fablug-wq/apedsk99_mod, work happens on **`main`**. Last code commit: **bd41b2b**.
+- **Tag `12p-printer-only`** on b53e92a: the printer-only version, before the terminal. Created by Fabrizio together with the release.
+- **Branch `bbs-terminal`** (8d487ad): fully merged into `main`. Fabrizio wants it deleted and has to do it himself on GitHub (Branches → trash icon).
+- **Session limit:** the proxy answers 403 to tag pushes and branch deletions; Fabrizio does those. Pushing branches works.
+- **Other sessions** may work on the same repository: before pushing, `git fetch origin main:refs/remotes/origin/main` and rebase.
 
-### Storia recente
-- 28/11: la 1.1 (lista con popup, PETSCII, Viewdata, XMODEM, 64 e 80 colonne); correzione del falso F18A (832da71); 40×27 e 40×25 COL in bitmap.
+### Recent history
+- 28/11: 1.1 (list with popup, PETSCII, Viewdata, XMODEM, 64 and 80 columns); fix for the false F18A detection (832da71); 40×27 and 40×25 COL in bitmap mode.
 - 29/11:
-  - font a 6 righe nei modi bitmap 40 (846f3fb);
-  - scorrimento più veloce e copia dello schermo in RAM (4a84893, 8d487ad);
-  - Fabrizio: "le prove sono OK".
-- 30/11 notte: `bbs-terminal` unito in `main` (070d9f7), README riscritto (41b7c5a).
-- 30/11, la **1.2**:
+  - 6-row font in the bitmap 40 modes (846f3fb);
+  - faster scrolling and a RAM copy of the screen (4a84893, 8d487ad);
+  - Fabrizio: tests on real hardware OK.
+- 30/11 night: `bbs-terminal` merged into `main` (070d9f7), README rewritten (41b7c5a).
+- 30/11, **1.2**:
 
-  | Commit | Contenuto |
+  | Commit | Content |
   |---|---|
-  | 6761513 | rubrica a 50 voci, PRINT SCREEN, controllo di APEDSK99 all'avvio |
-  | 9f5263e | YMODEM, XMODEM-1K in upload, font delle 64 colonne spostato nel banco 3 |
-  | f2ca0bc | scaricamento HTTP |
-  | 6fc6431 | lampeggio in Viewdata |
-  | fe97512 | documenti, prove, schermate |
-  | bd41b2b | HTTP solo file singoli: le immagini disco non vengono salvate |
+  | 6761513 | 50-entry phone book, PRINT SCREEN, APEDSK99 check at startup |
+  | 9f5263e | YMODEM, XMODEM-1K upload, 64-column font moved to bank 3 |
+  | f2ca0bc | HTTP download |
+  | 6fc6431 | flashing text in Viewdata |
+  | fe97512 | docs, tests, screenshots |
+  | bd41b2b | HTTP single files only: disk images are not saved |
 
-- 30/11 pomeriggio: verificato che il chip RAM di APEDSK99 ha 24K che il TI non vede (sezione 3.F). Solo idee, nessuna modifica.
+- 30/11 afternoon: confirmed that the APEDSK99 RAM chip has 24K the TI cannot see (section 3.F). Ideas only, no changes.
 
-### Firmware, ROM e prove
-- **Firmware:** `Arduino/APEDSK99_012n`, **invariato dalla 1.1**; la 1.2 è solo ROM. Comandi di rete >70–>73. Sull'Uno restano circa 440 byte di flash. Harness 31/31.
-- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERM8.bin` (inglese). L'italiana si ottiene con `ROM/build.sh it <file>`.
-- **Prove:** `ROM/test_rom.py`, **32** prove, verdi con entrambe le DSR (`APEDSK_DSR=APEDSKPR.DSR`). Co-simulazione verde.
+### Firmware, ROM and tests
+- **Firmware:** `Arduino/APEDSK99_012n`, **unchanged since 1.1**; 1.2 is ROM only. Network commands >70–>73. About 440 bytes of flash left on the Uno. Harness 31/31.
+- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERM8.bin` (English). The Italian one is built with `ROM/build.sh it <file>`.
+- **Tests:** `ROM/test_rom.py`, **32** tests, green with both DSRs (`APEDSK_DSR=APEDSKPR.DSR`). Co-simulation green.
 
-### Hardware di Fabrizio
-- Configurazione: FinalGROM 99, TMS9918 senza F18A, shield W5100, router a `.1`.
-- Funzionano 1.0 e 1.1: ANSI e PETSCII in tutti gli schermi del 9918, compresa Retrocampus BBS.
-- **La 1.2 non è ancora stata provata** (gli è stata mandata la ROM bd41b2b). Da provare:
-  1. avvio senza APEDSK99 nel box: deve comparire il messaggio, non bloccarsi;
-  2. rubrica con più di 25 voci, LOAD e SAVE;
-  3. PRINT SCREEN su disco e su `PIO`;
-  4. YMODEM e XMODEM-1K con una BBS vera;
-  5. HTTP da un server di casa (http, non https);
-  6. lampeggio in Viewdata.
-- **Attenzione:** nelle foto di Fabrizio i colori strani sono un difetto del suo monitor; l'immagine è a due colori.
+### Fabrizio's hardware
+- Setup: FinalGROM 99, TMS9918 without F18A, W5100 shield, router at `.1`.
+- 1.0 and 1.1 work: ANSI and PETSCII in all TMS9918 screens, Retrocampus BBS included.
+- **1.2 not tested on hardware yet** (he has the bd41b2b ROM). To test:
+  1. startup without APEDSK99 in the box: the message must appear, no hang;
+  2. phone book with more than 25 entries, LOAD and SAVE;
+  3. PRINT SCREEN to disk and to `PIO`;
+  4. YMODEM and XMODEM-1K with a real BBS;
+  5. HTTP from a home server (http, not https);
+  6. flashing text in Viewdata.
+- **Note:** the odd colours in Fabrizio's photos are a fault of his monitor; the picture is two-colour.
 
 ---
 
-## 2. Cosa fa la 1.2 (dettagli in `docs/BBS-terminal.md`)
+## 2. What 1.2 does (details in `docs/BBS-terminal.md`)
 
-### Avvio
-- `APECHK` in `menu.a99` cerca una scheda la cui DSR abbia il sottoprogramma `MDSK`: ce l'hanno tutte e due le DSR di APEDSK99.
-- Se non la trova, compare "APEDSK99 is not in the expansion box." e non scrive niente sulla scheda (FWOK = 3).
+### Startup
+- `APECHK` in `menu.a99` looks for a card whose DSR has the `MDSK` subprogram: both APEDSK99 DSRs have it.
+- If none is found, "APEDSK99 is not in the expansion box." is shown and nothing is written to the card (FWOK = 3).
 
-### Rubrica
-- Fino a 50 voci (MAXN 50).
-- La tabella è a >3000, nella RAM bassa.
+### Phone book
+- Up to 50 entries (MAXN 50).
+- The table is at >3000, in low memory.
 
 ### PRINT SCREEN (F9 P)
-- Scrive le righe della BBS in un file DIS/VAR 80, in ASCII, togliendo gli spazi finali.
-- Il nome proposto è `DSK1.SCREEN` (scelto da me). Con `PIO` va alla stampante virtuale, quindi sulla SD e via FTP.
-- `SCRLN` (banco 3) converte con le tabelle `T437`, `T40` e `TPET`, generate da `scrtab.py`.
-- Per le 64 colonne si tiene un'ombra dei codici, `SH64`, a >B000.
+- Writes the BBS lines to a DIS/VAR 80 file, in ASCII, trailing spaces removed.
+- Default name `DSK1.SCREEN`. With `PIO` it goes to the virtual printer, so to the SD card and via FTP.
+- `SCRLN` (bank 3) converts with the `T437`, `T40` and `TPET` tables, generated by `scrtab.py`.
+- For 64 columns a shadow of the character codes, `SH64`, is kept at >B000.
 
-### Trasferimenti
-- **Download:** XMODEM, XMODEM-1K e YMODEM vengono riconosciuti da soli. Con YMODEM vale il nome scritto sul TI.
-- **Upload:** il protocollo si chiede ogni volta (`X=XMODEM K=XMODEM-1K Y=YMODEM`).
-  - XMODEM-1K manda blocchi da 1024 byte finché restano almeno 4 settori.
-  - YMODEM manda prima il blocco 0 (nome e dimensione), poi i dati come XMODEM-1K, e alla fine un blocco 0 vuoto.
-- La BBS finta ha i comandi `YSEND` e `YRECV`.
+### Transfers
+- **Download:** XMODEM, XMODEM-1K and YMODEM are detected automatically. With YMODEM the name typed on the TI wins.
+- **Upload:** the protocol is asked every time (`X=XMODEM K=XMODEM-1K Y=YMODEM`).
+  - XMODEM-1K sends 1024-byte blocks while at least 4 sectors are left.
+  - YMODEM sends block 0 first (name and size), then the data as XMODEM-1K, and an empty block 0 at the end.
+- The fake BBS has `YSEND` and `YRECV` commands.
 
-### HTTP (tasto G nella lista, `http.a99` nel banco 2)
-- Funziona solo con `http://`: https è impossibile per TI e Arduino.
-- Manda `GET path HTTP/1.0` con `Host:` e si aspetta 200; qualsiasi altra risposta (301, 404) viene mostrata.
-- Il corpo arriva finché il server chiude e passa da `XSTORE`: un file TIFILES mantiene il suo tipo, tutto il resto diventa DIS/FIX 128.
-- Salva **solo file singoli**, sul disco montato indicato (`DSKn.NOME`).
-- Un'immagine `.dsk` viene rifiutata con "A disk image: not saved.". La prima versione la scriveva su tutto un disco montato; Fabrizio non la voleva e l'ho tolta.
-- **Trappole già incontrate:**
-  - prima di CONNECT bisogna scrivere >D0 in >5FF8, il Force Interrupt dell'FD1771; senza, dopo una chiamata al disco il firmware salta i comandi di rete;
-  - CALLST vale **>FF** quando tutto va bene;
-  - TXPUT perde R2 e TXFLSH perde R1–R5.
+### HTTP (key G in the list, `http.a99` in bank 2)
+- `http://` only: https is impossible for the TI and the Arduino.
+- Sends `GET path HTTP/1.0` with `Host:` and expects 200; any other answer (301, 404) is shown.
+- The body is read until the server closes and goes through `XSTORE`: a TIFILES file keeps its type, anything else becomes DIS/FIX 128.
+- Saves **single files only**, to the given mounted disk (`DSKn.NAME`).
+- A `.dsk` image is refused with "A disk image: not saved.". The first version wrote it over a whole mounted disk; Fabrizio did not want that and it was removed.
+- **Pitfalls already hit:**
+  - before CONNECT, write >D0 to >5FF8 (FD1771 Force Interrupt); without it, after a disk call the firmware skips network commands;
+  - CALLST is **>FF** on success;
+  - TXPUT clobbers R2 and TXFLSH clobbers R1–R5.
 
 ### Viewdata
-- L'attributo Flash (>08) vale dalla posizione dopo, Steady (>09) da quella stessa.
-- Ogni mezzo secondo `VBLINK` ridisegna le righe che contengono >08.
-- Niente doppia altezza: scelta di Fabrizio.
+- The Flash attribute (>08) applies from the next position, Steady (>09) from the same one.
+- Every half second `VBLINK` redraws the rows that contain >08.
+- No double height: Fabrizio's choice.
 
-### Testi
-- Menu di sessione in italiano: " H=RIAGG. D=SCARICA U=CARICA P=STAMPA" (H resta il tasto per riagganciare).
+### Texts
+- Italian session menu: " H=RIAGG. D=SCARICA U=CARICA P=STAMPA" (H stays the hang-up key).
 
-### Banchi (bd41b2b)
+### Banks (bd41b2b)
 
-| Banco | Contenuto | Liberi |
+| Bank | Content | Free bytes |
 |---|---|---|
-| 0 | lista, popup, opzioni, file, controlli all'avvio (`menu.a99`) | 426 |
-| 1 | terminale, ANSI, PETSCII, comando PRINT SCREEN, lampeggio (`term.a99`, `pet.a99`) | 410 |
-| 2 | XMODEM / YMODEM, HTTP, PETSCII / Viewdata (`xmodem.a99`, `http.a99`, `special.a99`) | 306 (italiano 304) |
-| 3 | bitmap 40, righe di PRINT SCREEN, tabelle, font a 64 colonne (`bitmap6.a99`, `scrtab.a99`, `font64.a99`) | 2.578 |
+| 0 | list, popup, options, files, startup checks (`menu.a99`) | 426 |
+| 1 | terminal, ANSI, PETSCII, PRINT SCREEN command, flashing (`term.a99`, `pet.a99`) | 410 |
+| 2 | XMODEM / YMODEM, HTTP, PETSCII / Viewdata (`xmodem.a99`, `http.a99`, `special.a99`) | 306 (Italian 304) |
+| 3 | bitmap 40, PRINT SCREEN lines, tables, 64-column font (`bitmap6.a99`, `scrtab.a99`, `font64.a99`) | 2,578 |
 
-- Il codice nuovo va nel banco 3, che si chiama con FAR3 **solo dal banco 1**; dal banco 2 non si arriva al 3.
-- Le etichette sono globali fra i banchi: le collisioni sono frequenti (PS1, XY1, HP1…), conviene usare prefissi nuovi.
-- `JNE` lunghi non arrivano a destinazione: si risolve con un `B @` o spostando il codice in sottoprogrammi.
+- New code goes in bank 3, which is called with FAR3 **from bank 1 only**; bank 2 cannot reach bank 3.
+- Labels are global across banks: collisions are common (PS1, XY1, HP1…), use new prefixes.
+- Long `JNE`s do not reach their target: use `B @` or move the code into subroutines.
 
 ### RAM (32K)
 
-| Indirizzo | Contenuto |
+| Address | Content |
 |---|---|
-| >2000 | variabili V, fino a V+>AD9 |
-| >3000–>3C7F | rubrica (la pila parte da >3FF0 e scende) |
-| >A000 | font della bitmap a 40 o 64 colonne |
+| >2000 | V variables, up to V+>AD9 |
+| >3000–>3C7F | phone book (the stack starts at >3FF0 and grows down) |
+| >A000 | bitmap font for 40 or 64 columns |
 | >A800 | XBUF |
 | >AC00 | SECBUF |
 | >AD00 | TIHDR |
 | >B000 | SH64 |
-| >B600 | URL dell'HTTP |
-| >B650 | host:porta |
-| >B800 | copia del font dei menu |
-| >C000 | pagina Viewdata, oppure ombra della bitmap |
-| >D000 | copia dei pixel |
-| >E700–>FD25 | copia dei colori in COL |
-| scratchpad >8380–>83A7 | ciclo SPF dello scorrimento in bitmap |
+| >B600 | HTTP URL |
+| >B650 | host:port |
+| >B800 | copy of the menu font |
+| >C000 | Viewdata page, or bitmap shadow |
+| >D000 | pixel copy |
+| >E700–>FD25 | colour copy in COL |
+| scratchpad >8380–>83A7 | SPF loop for bitmap scrolling |
 
-### Comandi
+### Commands
 ```
 cd apedsk99_mod
-export XDT99=<cartella di xas99.py> TI99HEADLESS=<clone di ti99-headless>
-ROM/build.sh                                   # APETERM8.bin e lo spazio dei banchi
-ROM/build.sh it <file>                         # ROM italiana
-python3 -W ignore ROM/test_rom.py              # 32 prove, circa 6 minuti
+export XDT99=<folder of xas99.py> TI99HEADLESS=<clone of ti99-headless>
+ROM/build.sh                                   # APETERM8.bin and bank space
+ROM/build.sh it <file>                         # Italian ROM
+python3 -W ignore ROM/test_rom.py              # 32 tests, about 6 minutes
 APEDSK_DSR=APEDSKPR.DSR python3 -W ignore ROM/test_rom.py
 python3 -W ignore harness/cosim/test_cosim.py
-harness/run.sh                                 # firmware, 31 controlli
+harness/run.sh                                 # firmware, 31 checks
 python3 ROM/screenshots.py                     # docs/screenshots/
-python3 harness/fake_bbs.py 2325 0.0.0.0 raw   # BBS finta in LAN, per provare dal TI vero
+python3 harness/fake_bbs.py 2325 0.0.0.0 raw   # fake BBS on the LAN, to test from a real TI
 ```
-- Le porte sono fisse: 2324 (telnet), 2325 (raw), 2380 (HTTP in `test_http`). Non lanciare due suite insieme e non compilare mentre una suite gira: la suite usa `APETERM8.bin`.
-- Le schermate 12 e 13 cambiano a ogni giro solo per l'orologio: non vanno committate per questo.
-- Per misurare un tempo: `m.until` sulla routine (indirizzi in `ROM/apeterm.lst`), poi contare i frame fino al ritorno in FAR3 (>6058, >606C, >6080).
+- Ports are fixed: 2324 (telnet), 2325 (raw), 2380 (HTTP in `test_http`). Do not run two suites at once and do not build while a suite runs: the suite uses `APETERM8.bin`.
+- Screenshots 12 and 13 change on every run only because of the clock: do not commit them for that.
+- To time a routine: `m.until` on it (addresses in `ROM/apeterm.lst`), then count frames until the return to FAR3 (>6058, >606C, >6080).
 
 ---
 
-## 3. Sviluppi possibili da qui
+## 3. Possible next steps
 
-### A. Dopo le prove di Fabrizio sulla 1.2
-Correggere quello che emerge. Nient'altro è in sospeso.
+### A. After Fabrizio's tests of 1.2
+Fix whatever comes up. Nothing else is pending.
 
-### B. Modifiche al firmware (Fabrizio ha chiesto "solo per sapere": **non iniziare senza il suo via**)
-Lui le vorrebbe tutte insieme, per aggiornare l'Arduino una volta sola. Sull'Uno restano circa **440 byte** di flash.
+### B. Firmware changes (Fabrizio asked "just to know": **do not start without his go-ahead**)
+He wants them all at once, to reflash the Arduino only once. About **440 bytes** of flash left on the Uno.
 
-| Modifica | Stima flash | Note |
+| Change | Flash estimate | Notes |
 |---|---|---|
-| HTTP: un'immagine `.dsk` (o qualsiasi file) salvata intera come file nella cartella corrente della SD | 150–250 | tre comandi nuovi: crea, scrivi, chiudi un file in `DSKfolder` (la cartella di `CDIR`). SdFat open/write/close sono già usati dalla stampante. Lato ROM: in `http.a99`, invece di rifiutare l'immagine, si chiede un nome tipo `GIOCO.DSK`; poi si monta con `CALL MDSK` |
-| FTP da un server qualsiasi (per esempio ftp.whtech.com, anonimo), scrivendo sulla SD | 200–400 | la libreria FTP c'è già (FGET), ma oggi usa solo il server configurato. Il W5100 ha 4 socket: durante l'FTP la sessione telnet va chiusa |
-| Creare e cancellare cartelle sulla SD | 300–600 | mkdir e rmdir di SdFat oggi non sono collegati; rmdir deve controllare che la cartella sia vuota. Da decidere se come CALL della DSR o come comando del terminale |
-| Gateway e DNS impostati dal terminale (router non a `.1`) | qualche decina | `Ethernet.setGatewayIP` e `setDnsServerIP`; l'indirizzo andrebbe nelle opzioni o nel file della rubrica |
-| Copia di blocchi fra la RAM nascosta da 24K e la RAM del TI (vedi 3.F) | 80–120 (stima a occhio) | un solo comando generico; tutto il resto lato ROM |
+| HTTP: a `.dsk` image (or any file) saved whole as a file in the current SD folder | 150–250 | three new commands: create, write, close a file in `DSKfolder` (the `CDIR` folder). SdFat open/write/close are already used by the printer. ROM side: in `http.a99`, instead of refusing the image, ask for a name such as `GAME.DSK`; then mount it with `CALL MDSK` |
+| FTP from any server (e.g. ftp.whtech.com, anonymous), writing to the SD card | 200–400 | the FTP library is already there (FGET) but only uses the configured server. The W5100 has 4 sockets: the telnet session must be closed during FTP |
+| Create and delete folders on the SD card | 300–600 | SdFat mkdir and rmdir are not wired up today; rmdir must check the folder is empty. To decide: DSR CALL or terminal command |
+| Gateway and DNS set from the terminal (router not at `.1`) | a few tens | `Ethernet.setGatewayIP` and `setDnsServerIP`; the address would go in the options or in the phone book file |
+| Block copy between the hidden 24K and TI RAM (see 3.F) | 80–120 (rough guess) | one generic command; everything else on the ROM side |
 
-- **Somma:** 650–1.250 byte senza la copia dei blocchi, quindi **tutto insieme quasi certamente non ci sta**. L'immagine su SD ci sta di sicuro, più forse una delle altre.
-- **Per fare spazio:**
-  - accorciare i messaggi in flash;
-  - togliere comandi poco usati (da concordare);
-  - oppure Arduino Mega (cambio hardware).
-- **Misura vera, prima di promettere:** `harness/size.sh` richiede `arduino-cli`, ArduinoCore-avr e le librerie (Ethernet 2.0.x, SdFat 1.1.4, FTP e NTP di Industrial Shields).
-  - Qui il proxy blocca downloads.arduino.cc, apt e i mirror Ubuntu; GitHub invece funziona.
-  - In una sessione precedente ho scaricato in `/home/claude/avr`, ma **non ancora estratti né configurati** (la cartella non sopravvive tra le sessioni: va riscaricata):
+- **Total:** 650–1,250 bytes without the block copy, so **all of it almost certainly does not fit**. The SD image surely fits, maybe plus one of the others.
+- **To make room:**
+  - shorten messages in flash;
+  - drop little-used commands (to agree on);
+  - or an Arduino Mega (hardware change).
+- **Measure for real before promising:** `harness/size.sh` needs `arduino-cli`, ArduinoCore-avr and the libraries (Ethernet 2.0.x, SdFat 1.1.4, Industrial Shields FTP and NTP).
+  - In the cloud session the proxy blocks downloads.arduino.cc, apt and the Ubuntu mirrors; GitHub works.
+  - Download from GitHub (nothing persists between sessions):
     - avr-gcc 14.1 (github.com/ZakKemble/avr-gcc-build, `avr-gcc-14.1.0-x64-linux.tar.bz2`);
-    - arduino-cli 1.1.1 (github.com/arduino/arduino-cli).
-  - Restano da prendere da GitHub: arduino/ArduinoCore-avr, arduino-libraries/Ethernet, greiman/SdFat (tag 1.1.4) e le librerie FTP/NTP di Industrial Shields.
-  - Configurazione: un `platform.local.txt` con `compiler.path` che punta ad avr-gcc.
-  - Come dice `size.sh`, i valori assoluti sono circa 2 KB sopra quelli dell'IDE: conta la **differenza** tra prima e dopo la modifica.
+    - arduino-cli 1.1.1 (github.com/arduino/arduino-cli);
+    - arduino/ArduinoCore-avr, arduino-libraries/Ethernet, greiman/SdFat (tag 1.1.4) and the Industrial Shields FTP/NTP libraries.
+  - Configuration: a `platform.local.txt` with `compiler.path` pointing to avr-gcc.
+  - As `size.sh` says, absolute values are about 2 KB above the IDE's: what counts is the **difference** before and after a change.
 
-### C. Altre idee già discusse, a costo zero sul firmware
-- Formato **V9T9** (file "nudi" con intestazione di 128 byte diversa da TIFILES) riconosciuto in HTTP e XMODEM, così anche quei programmi mantengono il loro tipo.
-- Protocollo di upload salvato per ogni BBS: servirebbe un campo nel popup, ma il banco 0 ha poco spazio.
-- Tasto "reveal" per il testo nascosto (conceal) in Viewdata.
-- Velocità di disegno dei caratteri in bitmap 40 (B6PUT): non è mai stata misurata dopo la copia in RAM.
+### C. Other ideas already discussed, no firmware cost
+- **V9T9** format ("bare" files with a 128-byte header different from TIFILES) recognised in HTTP and XMODEM, so those programs keep their type too.
+- Upload protocol saved per BBS: needs a field in the popup, but bank 0 is short on space.
+- "Reveal" key for concealed text in Viewdata.
+- Character drawing speed in bitmap 40 (B6PUT): never measured after the RAM copy.
 
-### D. Scartato o rimandato da Fabrizio
-- Rubrica a 99 voci (bastano 50).
-- Doppia altezza in Viewdata.
-- Scrittura di un'immagine disco sopra un disco montato.
-- Cattura continua della sessione (meglio PRINT SCREEN).
+### D. Rejected or postponed by Fabrizio
+- 99-entry phone book (50 is enough).
+- Double height in Viewdata.
+- Writing a disk image over a mounted disk.
+- Continuous session capture (PRINT SCREEN is better).
 - Punter.
 
-### E. Limiti noti
-- Quasi tutto il web reindirizza a https: il terminale mostra il 301.
-- Durante un download continuo, FCTN-9 viene letto solo nelle pause del server (vale per HTTP e per XMODEM).
-- Bitmap 40: le minuscole con discendente non scendono sotto la riga.
+### E. Known limits
+- Most of the web redirects to https: the terminal shows the 301.
+- During a continuous download, FCTN-9 is only read when the server pauses (HTTP and XMODEM).
+- Bitmap 40: lowercase descenders do not go below the row.
 - Viewdata:
-  - conceal nasconde per sempre;
-  - il cursore resta nascosto finché la BBS non manda DC1.
+  - conceal hides forever;
+  - the cursor stays hidden until the BBS sends DC1.
 
-### F. RAM nascosta da 24K (verificata il 30/11; Fabrizio: "per ora non facciamo niente")
-**Cosa si è verificato** (dal codice e dall'hardware originale `jambuur/APEDSK99`, non ancora provato sul box vero):
-- Il chip è un **IS61C512** (64K×8), dallo schema KiCad. Gli indirizzi del TI arrivano al chip uno a uno.
-- La GAL (`wincupl/APEDSK99.PLD`) attiva il chip solo per >2000–>3FFF, >4000–>5FFF (DSR) e >A000–>FFFF: sono 40K, cioè i 32K del TI più 8K di DSR.
-- Restano **24K liberi: >0000–>1FFF, >6000–>7FFF, >8000–>9FFF**. Il TI non li vede (a quegli indirizzi rispondono console e cartuccia). L'Arduino sì: `set_addressbus()` manda tutti i 16 bit e, con la GAL spenta (TI_BUF), comanda CE e WE direttamente. Quindi `read_DSRAM` / `write_DSRAM` funzionano anche lì.
-- Lo dice anche il README di Jochen Buur: ci sono 24K in più per altra DSR, codice o dati condivisi.
-- Oggi il firmware usa solo >4000–>5FFF.
-- Prova rapida sull'hardware, se servirà: un firmware di test che scrive e rilegge un byte a >6000.
+### F. Hidden 24K of RAM (checked on 30/11; Fabrizio: "nothing for now")
+**What was checked** (from the code and the original `jambuur/APEDSK99` hardware, not yet tried on the real box):
+- The chip is an **IS61C512** (64K×8), per the KiCad schematic. TI addresses reach the chip one-to-one.
+- The GAL (`wincupl/APEDSK99.PLD`) selects the chip only for >2000–>3FFF, >4000–>5FFF (DSR) and >A000–>FFFF: 40K, i.e. the TI's 32K plus 8K of DSR.
+- That leaves **24K free: >0000–>1FFF, >6000–>7FFF, >8000–>9FFF**. The TI cannot see them (console and cartridge answer at those addresses). The Arduino can: `set_addressbus()` shifts out all 16 bits and, with the GAL disabled (TI_BUF), drives CE and WE directly, so `read_DSRAM` / `write_DSRAM` work there too.
+- Jochen Buur's README says the same: an extra 24K for more DSR, code or shared data.
+- Today the firmware only uses >4000–>5FFF.
+- Quick hardware check, if needed: a test firmware that writes and reads back a byte at >6000.
 
-**Possibilità discusse:**
-- **Il passo base:** un comando generico del firmware che copia N byte fra la zona nascosta e un indirizzo che il TI vede (stima 80–120 byte di flash, da misurare). Gli usi poi stanno in ROM. Velocità: decine di µs a byte, circa decine di ms per 1K, con il TI fermo durante la copia.
-- **Storia dello scorrimento nel terminale:** la più utile. La RAM a 32K del terminale è quasi piena; 24K sono circa 600 righe da 40 colonne da rileggere con un tasto.
-- **Appunti e memoria persistente:** i dati restano finché l'Arduino è acceso, anche cambiando programma o cartuccia (per esempio un testo dal terminale a un editor senza disco).
-- **Pezzi di DSR in più:** routine tenute nei 24K e copiate in >4000–>5FFF quando servono (oggi si potrebbe già fare dalla SD, più lentamente).
-- **Disco in RAM:** circa 96 settori, poco utile rispetto alla SD. Scartato.
-- **Indipendente dai 24K:** l'Arduino può già leggere e scrivere tutta l'espansione da 32K del TI. Si potrebbe caricare un programma EA5 dalla SD o da HTTP direttamente in memoria, oppure salvare la RAM sulla SD per il debug (non è uno stato completo: VDP e scratchpad restano fuori). Anche questo costa flash.
-- **Proposta, se un giorno si fa:** copia generica + storia dello scorrimento, nel pacchetto unico di modifiche al firmware (3.B), in concorrenza con l'immagine `.dsk` sulla SD per gli stessi 440 byte.
+**Possibilities discussed:**
+- **Base step:** one generic firmware command that copies N bytes between the hidden area and a TI-visible address (estimate 80–120 bytes of flash, to be measured). The uses then live in the ROM. Speed: tens of µs per byte, roughly tens of ms per 1K, with the TI halted during the copy.
+- **Terminal scrollback:** the most useful. The terminal's 32K is nearly full; 24K is about 600 lines of 40 columns, to read back with a key.
+- **Clipboard / persistent memory:** data stays while the Arduino is powered, even across programs or cartridges (e.g. text from the terminal to an editor without a disk).
+- **Extra DSR pieces:** routines kept in the 24K and copied into >4000–>5FFF when needed (already possible from the SD card, more slowly).
+- **RAM disk:** about 96 sectors, not worth it compared with the SD card. Rejected.
+- **Independent of the 24K:** the Arduino can already read and write the TI's whole 32K expansion. It could load an EA5 program from SD or HTTP straight into memory, or dump RAM to SD for debugging (not a full state: VDP and scratchpad are out of reach). This also costs flash.
+- **Proposal, if it is ever done:** generic copy + scrollback, in the single firmware update (3.B), competing with the SD disk image for the same 440 bytes.
