@@ -34,6 +34,8 @@ START0 LI   R10,STACK
        CLR  @LTOP
        CLR  @LSEL
        CLR  @BKMSGP
+       CLR  @HURL                     * the HTTP URL empty (the 32K holds
+*                                       random bytes at power-up)
        .ifdef DEBUG
        LI   R0,DBGV
        LI   R1,6

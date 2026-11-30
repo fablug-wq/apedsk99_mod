@@ -6,6 +6,7 @@ fake telnet BBS (harness/fake_bbs.py).
     TI99HEADLESS=/path/to/ti99-headless XDT99=/path/to/xdt99 python3 ROM/test_rom.py -v
 """
 import os
+import random
 import re
 import subprocess
 import sys
@@ -28,6 +29,17 @@ HOST = "127.0.0.1:%d" % tc.BBS_PORT
 
 def rows(m):
     return [r.rstrip() for r in m.screen_text()]
+
+
+def power_on(*args, **kw):
+    """a console whose 32K holds random bytes, as a real one does at power-up
+    (the emulator clears it): nothing may rely on it being 0. APEDSK_RAM_SEED
+    picks the bytes (1 by default)"""
+    m = th.Machine(*args, **kw)
+    rnd = random.Random(int(os.environ.get("APEDSK_RAM_SEED", "1")))
+    m.poke(0x2000, bytes(rnd.randrange(256) for _ in range(0x2000)))
+    m.poke(0xA000, bytes(rnd.randrange(256) for _ in range(0x6000)))
+    return m
 
 
 sys.path.insert(0, HERE)
@@ -297,7 +309,7 @@ class TestRom(unittest.TestCase):
         self.rig.close()
 
     def machine(self, card=None, vdp="TMS9918A"):
-        m = th.Machine(ROM, disk="NONE", cards=[card or self.rig.card()], vdp=vdp)
+        m = power_on(ROM, disk="NONE", cards=[card or self.rig.card()], vdp=vdp)
         m.menu(2)
         wait_for(m, "BBS LIST", 300)
         return m
@@ -948,7 +960,7 @@ class TestRom(unittest.TestCase):
     def test_quit(self):
         """no way out during a session (FCTN-=, no Q in the menu); FCTN-= in the list,
         after 80 columns with colours on the F18A: the title screen as at power-up"""
-        with th.Machine(ROM, disk="NONE", cards=[self.rig.card()], vdp="F18A") as m:
+        with power_on(ROM, disk="NONE", cards=[self.rig.card()], vdp="F18A") as m:
             m.frames(120)
             title = m.screenshot()
             for typ in (0, 1):                                         # ANSI 80, PETSCII
@@ -1049,7 +1061,7 @@ class TestRom(unittest.TestCase):
     def test_italian(self):
         """the Italian ROM (-D ITALIAN): same code, other texts; the popup and the keys
         of the list in English; H hangs up as in English"""
-        with th.Machine(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
+        with power_on(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
             m.menu(2)
             wait_for(m, "LISTA DELLE BBS", 300)
             r = rows(m)
@@ -1374,14 +1386,14 @@ class TestRom(unittest.TestCase):
             subprocess.check_call([os.path.join(REPO, "harness", "cosim", "build.sh"), server, sk])
             path, opts = self.rig.card()
             opts = dict(opts, server=server)
-            with th.Machine(ROM, disk="NONE", cards=[(path, opts)]) as m:
+            with power_on(ROM, disk="NONE", cards=[(path, opts)]) as m:
                 m.menu(2)
                 wait_for(m, "has no terminal", 300)
 
 
     def test_no_apedsk(self):
         """no APEDSK99 in the box: a message, the card never touched, any key back"""
-        with th.Machine(ROM, disk="NONE", cards=[]) as m:
+        with power_on(ROM, disk="NONE", cards=[]) as m:
             m.menu(2)
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
             self.assertIn("APEDSK99_012n", rows(m)[9])
