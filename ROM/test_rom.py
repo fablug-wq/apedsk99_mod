@@ -309,11 +309,11 @@ class TestRom(unittest.TestCase):
     def test_list_screen(self):
         with self.machine() as m:
             r = rows(m)
-            self.assertEqual(r[0], " APEDSK TERMINAL 1.1")
+            self.assertEqual(r[0], " APEDSK TERMINAL 1.2")
             self.assertEqual(r[2], " BBS LIST")
             self.assertIn("Empty: N for a new BBS", r[3])                # nothing read from disk
             self.assertEqual(r[21], " FCTN-E/X CHOOSE  ENTER OPEN  N NEW")
-            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS")
+            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS  G HTTP")
             self.assertEqual(r[23], " FCTN+= QUIT")
             def rows_of(code):                                         # the rows a pattern uses
                 p = m.vram(0x800 + code * 8, 8)
@@ -1054,7 +1054,7 @@ class TestRom(unittest.TestCase):
             wait_for(m, "LISTA DELLE BBS", 300)
             r = rows(m)
             self.assertIn("Vuota: N per una BBS nuova", r[3])
-            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS")
+            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS  G HTTP")
             popup(m, name="Finta")
             self.assertIn("Protocol . < TELNET >", rows(m)[12])
             m.type("\rS")
@@ -1066,7 +1066,7 @@ class TestRom(unittest.TestCase):
             m.type("\r\r\r")
             wait_for(m, "READY")
             m.press("FCTN", "9")
-            wait_for(m, "H=RIAGGANCIA")
+            wait_for(m, "H=RIAGG.")
             m.type("H")
             wait_for(m, "LISTA DELLE BBS")
 
@@ -1304,6 +1304,7 @@ class TestRom(unittest.TestCase):
             m.type("VIEWDATA")
             m.press("CTRL", "M")                                       # CR (ENTER sends _)
             wait_vd(m, "VIEWDATA DONE")
+            m.frames(30)                                               # the rows after it drawn too
             r = vd_rows(m)
             self.assertEqual(r[0], "VIEWDATA TEST")
             self.assertEqual(r[1], " RED")
@@ -1348,6 +1349,7 @@ class TestRom(unittest.TestCase):
             m.type("VIEWDATA")
             m.press("CTRL", "M")
             wait_vd(m, "VIEWDATA DONE")
+            m.frames(30)                                               # the rows after it drawn too
             r = vd_rows(m)
             self.assertEqual(r[0], "VIEWDATA TEST")
             self.assertEqual(r[23], "Z")                               # 24 rows: no status row

@@ -3,8 +3,8 @@
 Status, 28 November 2026:
 
 - **firmware:** done, tested in the PC harness and in the co-simulation (below);
-- **APEDSK TERMINAL 1.1**, the terminal cartridge (`ROM/`): written in assembly; a list of up to 25 BBSes, each with its own settings in a popup; ANSI in 40 × 24 (text), 40 × 27 two-colour, 40 × 25 in colour or 64 × 24 (bitmap) on the TMS9918, 80 × 25 with colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 two-colour or 40 × 25 in colour, Viewdata (Prestel) in 40 × 24, both with full colours on the F18A; telnet or raw TCP; XMODEM download and upload; tested on the emulated console against the real firmware and DSR;
-- **real hardware:** 1.0 tested by Fabrizio on his machine (W5100 shield): "everything seems to work, the terminal answers well"; 1.1 not tested yet.
+- **APEDSK TERMINAL 1.2**, the terminal cartridge (`ROM/`): written in assembly; a list of up to 50 BBSes, each with its own settings in a popup; ANSI in 40 × 24 (text), 40 × 27 two-colour, 40 × 25 in colour or 64 × 24 (bitmap) on the TMS9918, 80 × 25 with colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 two-colour or 40 × 25 in colour, Viewdata (Prestel) in 40 × 24, both with full colours on the F18A; telnet or raw TCP; XMODEM, XMODEM-1K and YMODEM; PRINT SCREEN; HTTP download (files and disk images); tested on the emulated console against the real firmware and DSR;
+- **real hardware:** 1.0 and 1.1 tested by Fabrizio on his machine (TMS9918, W5100 shield, FinalGROM 99): ANSI and PETSCII in all the TMS9918 screens, Retrocampus BBS; 1.2 not tested yet.
 
 Screenshots from the emulator: `docs/screenshots/`. The early mockups: `docs/terminal-mockup.html` (open it in a browser).
 
@@ -42,7 +42,7 @@ Facts that matter for the program:
 - Status codes are written to `CALLST` directly: `CALLstatus()` with an error code would overwrite `CALLBF` with the error text.
 - Cost: about +390 bytes of flash (about 440 left), no static RAM; 32 bytes of stack during the command.
 
-## The terminal program: APEDSK TERMINAL 1.1
+## The terminal program: APEDSK TERMINAL 1.2
 
 A 32K bank-switched cartridge ROM: four 8K banks, non-inverted (a write to >6000 + 2 × n selects bank n), file name ending in 8:
 
@@ -55,8 +55,8 @@ Sources:
 - `ROM/apeterm.a99`: equates, variables, and the code the banks share (header, start, calls between banks, network calls, keyboard, VDP, DSRLNK, the PAB, the disk DSR's subprograms, the bytes to send);
 - `ROM/menu.a99`, bank 0: the BBS list, the connection popup, the options, LOAD / SAVE, the firmware check and the F18A check;
 - `ROM/term.a99` and `ROM/pet.a99`, bank 1: telnet, ANSI, PETSCII, the screen;
-- bank 2: the 64-column font, copied to the 32K (>A000) when a 64-column session starts; `ROM/xmodem.a99` and `ROM/special.a99`: XMODEM; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
-- `ROM/bitmap6.a99`, bank 3: 40 × 27 and 40 × 25 COL in bitmap mode (cells of 6 × 7). XMODEM, PETSCII and Viewdata were in bank 3 in the first 1.1; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below.
+- bank 2: `ROM/xmodem.a99`, `ROM/http.a99` and `ROM/special.a99`: XMODEM / YMODEM, the HTTP download; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
+- bank 3: `ROM/bitmap6.a99`: 40 × 27 and 40 × 25 COL in bitmap mode (cells of 6 × 7), PRINT SCREEN's rows as ASCII (`scrtab.a99`, from `scrtab.py`); the 64-column font, copied to the 32K (>A000) when a 64-column session starts. XMODEM, PETSCII and Viewdata were in bank 3 in the first 1.1; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below.
 - texts in `ROM/text_*.a99` (menus) and `ROM/term_*.a99`, `ROM/xm_*.a99` (session, transfers: bank 1, which shows them);
 - generated: `font.a99` (`font.py`, 40/80 columns), `font64.a99` (`font64.py`), `inv0.a99` and `inv1.a99` (`inverse.py`), `special_font.a99` (`special.py`: the PETSCII graphics and a few Viewdata signs).
 
@@ -67,16 +67,18 @@ It needs the 32K memory expansion and the firmware of this mod (`APEDSK99_012n`)
 ### Using it
 
 1. Choose APEDSK TERMINAL from the cartridge menu.
-2. It checks the firmware (CLOSE, then RECV with the sentinel). Older firmware, or no APEDSK99: a screen that says so, and any key goes back to the title screen. It also checks for an F18A: unlocked, status register 1 must read >E0 twice in a row. One read is not enough: a TMS9918 with interrupts off keeps its frame flag set, and with the sprite flags left by the screen before it can read >E0 once (it did on Fabrizio's console, and PETSCII then set the F18A registers on the 9918: 32 columns, the name table over the patterns). The read clears the 9918's flag; the F18A answers >E0 every time.
+2. It looks for APEDSK99 in the expansion box first: a card whose DSR has the subprogram MDSK (both APEDSK99 DSRs). Without one it says so and writes nothing to the card (with no card there, the reads of its RAM would give anything). Then it checks the firmware (CLOSE, then RECV with the sentinel). Older firmware, or no answer: a screen that says so, and any key goes back to the title screen. It also checks for an F18A: unlocked, status register 1 must read >E0 twice in a row. One read is not enough: a TMS9918 with interrupts off keeps its frame flag set, and with the sprite flags left by the screen before it can read >E0 once (it did on Fabrizio's console, and PETSCII then set the F18A registers on the 9918: 32 columns, the name table over the patterns). The read clears the 9918's flag; the F18A answers >E0 every time.
 3. The **BBS list** (the main screen) starts empty: nothing is read from disk until L.
-   - Up to 25 BBSes, 15 on the screen; FCTN-E / FCTN-X choose one, and the list scrolls. Under the list: the chosen one and how many there are (`3/12`).
+   - Up to 50 BBSes (the list is at >3000 in the low memory), 15 on the screen; FCTN-E / FCTN-X choose one, and the list scrolls. Under the list: the chosen one and how many there are (`3/12`).
    - ENTER opens the **connection popup** with the chosen BBS; **N** opens it empty, for a new one.
    - **L** LOAD and **S** SAVE the whole list, from or to the file named on the row that appears, `DSK1.APENET` at first, then the last name used. ENTER does it, FCTN-9 gives up. What the popup saves stays in memory until S (or power-off).
    - **O** the options of taste.
+   - **G** the HTTP download (below).
    - **FCTN+= QUIT**: the only way out. It puts the F18A back as at power-up (unlocked, the 9918 palette, its registers reset), so the title screen and whatever runs next find it clean.
 4. During a session: what you type goes to the BBS. FCTN-9 opens the menu on the status row:
    - H hangs up and goes back to the list (in both languages);
    - D downloads, U uploads a file (XMODEM, below);
+   - P (PRINT SCREEN) writes the BBS rows to a file (below);
    - any other key carries on.
 
    FCTN-= does nothing in a session. When the BBS hangs up, the status row says so and any key goes back.
@@ -134,7 +136,7 @@ PETSCII and Viewdata have keys of their own: in their sections below.
 
 ROM is read-only and RAM is lost at power-off, so the list is kept **in a file on disk**, read and written through the normal DSR file calls (the ROM has its own DSRLNK). This costs no Arduino flash and works with both DSRs. Nothing is read or written unless asked, and the file name is always shown before touching the disk.
 
-The file is DIS/VAR 80, one record per BBS, at most 25:
+The file is DIS/VAR 80, one record per BBS, at most 50:
 
 ```
 Retrocampus|bbs.retrocampus.com:6510|TP C40 E0 N0 P1 S0
@@ -212,22 +214,47 @@ The British videotex: 40 × 24, the pages of Prestel and of the Viewdata BBSes s
   - background: black (`ESC \`), new (ESC ], the current colour), contiguous (ESC Y) and separated (ESC Z) mosaics, hold mosaics (ESC ^), conceal (ESC X): from their own position; release (ESC _): from the next;
   - an attribute shows as a space, or under hold as the last mosaic;
   - in mosaic mode the capitals (>40–>5F) stay letters;
-  - double height and flashing are shown as normal text; conceal hides for good (there is no reveal key).
+  - flashing (ESC H, from the next position; ESC I steady, from its own): every half second the rows with a Flash attribute are drawn again, its characters as they are or as spaces;
+  - double height is shown as normal text; conceal hides for good (there is no reveal key).
 - Attributes come as ESC and a letter, or as the bytes >80–>9F; the 8th bit of the others (parity) is dropped.
 - **Cursor**: BS, HT, LF, VT move it and wrap around the page (no scrolling: LF from the last row goes to the first); FF clears, CR, RS home; DC1 / DC4 show and hide it (hidden at first). Writing in the last column goes on to the next row.
 - **Characters** (`VDFONT`, bank 2): >20–>7F from the menus' font with the national ones: UK `£ ← ½ → ↑ # – ¼ ‖ ¾ ÷` and a block, Italian `£ $ é ° ç → ↑ # ù à ò è ì` and a block; the mosaics computed, >80–>BF contiguous, >C0–>FF separated (2 × 3 blocks: 3 pixels wide, rows 3, 3 and 2).
 - **Keys**: ENTER and `#` send `_` (>5F, the `#` key of Prestel), `*` as it is; FCTN-S, FCTN-D, FCTN-X, FCTN-E send BS, HT, LF, VT; CTRL-M sends CR.
 - Telnet by default; RAW for the BBSes that speak plain TCP.
 
-### File transfers: XMODEM
+### File transfers: XMODEM, XMODEM-1K, YMODEM
 
 FCTN-9 in a session, then D (download) or U (upload). The file name is asked on the status row, `DSK1.` at first, then the last one used: `DSKn.NAME`, a drive 1–9 and a name of 1–10 characters. While it runs the status row shows the blocks done; FCTN-9 stops it (CAN CAN CAN). At the end it says `Done.`, `Failed.` or `Cancelled.` with the blocks, and any key goes back to the session.
 
 - **Download**: start the BBS's XMODEM send (CRC, checksum or 1K), then D. The ROM sends `C` (CRC) every 3 seconds; after four tries without an answer it switches to checksum (NAK). Blocks of 128 (SOH) and 1024 (STX) are both taken. If the file is on the disk already, it asks `Replace it? Y/N` and deletes it first.
   - A file that starts with a **TIFILES** header (what TI files on BBSes are) becomes a TI file of the type in the header: the header's fields (sectors, flags, records per sector, EOF offset, record length, records) are exactly those of subprogram >15 of the disk DSR ("file direct output", APEDSK99's DSR has it, as TI's), which creates the file, then gets its sectors one at a time. PROGRAM, DIS/VAR, INT/FIX…: all of them, with no buffer the size of the file.
   - Any other file becomes DIS/FIX 128, a record a 128 bytes; XMODEM pads the last block (with >1A), and the padding stays.
-- **Upload**: start the BBS's XMODEM receive, then U. Subprogram >14 ("file direct input") gives the file's sectors and the fields of its header, and the ROM sends it as TIFILES, blocks of 128, CRC or checksum as the receiver asks (`C` or NAK), waiting up to a minute for it.
-- The tests take a file to the TI and back to the BBS in both block sizes, and compare it with the original byte by byte.
+  - **YMODEM** is known by itself: a block 0 before the data (name and size) is ACKed and answered with `C`; after the file the ROM sends `C` again and ACKs the empty block 0 that ends the batch. The name typed on the TI is the one used.
+- **Upload**: start the BBS's receive, then U. After the name the ROM asks the protocol, `X=XMODEM K=XMODEM-1K Y=YMODEM` (the BBS does not say which one it waits for: choose the same as there; FCTN-9 gives up). Subprogram >14 ("file direct input") gives the file's sectors and the fields of its header, and the ROM sends it as TIFILES, CRC or checksum as the receiver asks (`C` or NAK), waiting up to a minute for it:
+  - XMODEM: blocks of 128;
+  - XMODEM-1K: a block of 1024 (STX) where 4 sectors are left, blocks of 128 for the header and the last sectors; with a checksum receiver (NAK) only 128;
+  - YMODEM: first a block 0 with the name (after `DSKn.`) and the size in decimal (128 + 256 × sectors: the TIFILES file), then XMODEM-1K, then at `C` an empty block 0.
+- The tests take a file to the TI and back to the BBS in both block sizes, as YMODEM both ways and as XMODEM-1K, and compare it with the original byte by byte.
+
+### PRINT SCREEN
+
+FCTN-9 then P in a session: the BBS rows (not the status row) go to a DIS/VAR 80 file, one record a row, the spaces at the end off. The name is asked on the status row, `DSK1.SCREEN` at first, then the last one used; `PIO` prints it, with the APEDSKPR DSR (on the SD card and to FTP). The text is ASCII (`SCRLN`, bank 3), read from where each screen keeps its characters:
+
+- 40 × 27, 40 × 25 COL: the shadow of the codes (>C000); 64 columns: `SH64` (>B000), a shadow kept for it by the character routine, the scroll and the clears; the text modes (40, F18A 40 and 80): the VDP name table; Viewdata: the page (`VDBUF`).
+- ANSI through `T437` (`scrtab.py`): CP437 box drawing `- | +`, blocks and shades `#`, accented letters their letter, the Greek and the signs their nearest; in 40-column text mode (`T40`) the inverse codes stand for their letters.
+- PETSCII through `TPET`: letters, digits and signs as they are (the lower-case set too), the line graphics `- | +`, the rest `#`; reverse as the letter.
+- Viewdata: attributes a space, mosaics `#` (the capitals among them stay letters).
+
+### HTTP download
+
+**G** in the BBS list: a screen with the URL, `http://` and then `host[:port]/path` (port 80 by default; `http://` may be typed or not; up to 76 characters). ENTER downloads, FCTN-9 goes back to the list. Only plain HTTP: `https://` needs a cryptography out of reach of the TI and of the Arduino, so the ROM says so. Most of the web today redirects to https; the status line of an answer that is not 200 (a 301, a 404) is shown as it is.
+
+- The file name is asked as for a download (`SAVE TO:`, `DSKn.NAME`; there already: `Replace it? Y/N`).
+- The ROM connects with the network commands in raw TCP and sends `GET path HTTP/1.0` with `Host:`, then reads the status line, the headers, and the body until the server closes (`http.a99`, bank 2).
+- The body is saved as an XMODEM download is (the same `XSTORE`): a TIFILES file keeps its type, any other becomes DIS/FIX 128.
+- A **disk image** (a name ending in `.DSK` and `DSK` at bytes 13–15 of its sector 0) can instead go over a whole disk: the ROM asks `A disk image: over the whole disk? Y/N`; Y writes it sector by sector on the drive of the name typed (subprogram >10), so with APEDSK99 the image mounted on that drive in the SD card becomes the one downloaded. It does so only if that disk has at least as many sectors (bytes 10–11 of sector 0); else `Too big for that disk.` N saves it as a file.
+- Before CONNECT the ROM writes the FD1771's Force Interrupt (>D0) to >5FF8: after a disk call the firmware may still be running the FD1771 command, and the network commands would be skipped. The firmware's CALLST is >FF when all went well.
+- The test serves a TIFILES file, a text file and a disk image from a server on the PC, and checks a 404 and an https URL.
 
 ### Speed
 
@@ -244,14 +271,14 @@ XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in abo
 ## Testing
 
 - `harness/cosim/`: **co-simulation**. The real sketch runs as a process (`firmware_server`) and is the firmware of an APEDSK99 card in an emulated TI-99/4A ([ti99-headless](https://github.com/fablug-wq/ti99-headless) 0.2.0 or later: js99er with the real console ROM and GROM). Every word the TI writes into >4000–>5FFF runs `loop()` once, as the GAL signals on the hardware (A15 = 0: once per word), and the TI waits meanwhile. So the real DSR (disks, CALLs) and the terminal commands run as on the machine, with the SD card and FTP server as folders and the network through the host. `test_cosim.py`: TI BASIC SAVE/OLD; `NETTEST` in Extended BASIC against the fake BBS (the Extended BASIC cartridge: `XB_CART`, or the one ti99-headless carries from 0.2.3, `cartridge("extended_basic")`). Last run on ti99-headless 0.2.3.
-- `ROM/test_rom.py`: APEDSK TERMINAL in the co-simulation, 26 tests:
+- `ROM/test_rom.py`: APEDSK TERMINAL in the co-simulation, 32 tests:
   - the list screen, the baseline of capitals, digits, lower case and accented capitals;
   - the popup: the fields (no `|`, no space or `:` in the host, digits in the port), the choices (no 80 columns without F18A, PETSCII → 40 and RAW), the buttons in inverse, no ERASE for a new BBS, FCTN-9, ENTER → CONNECT, no host;
   - a session: negotiation, ANSI and CP437 on screen, the ANSI test page with `ESC[6n`, the codes the keys send, FCTN-9 H;
   - 5000 bytes; the BBS hanging up; a refused connection (the popup stays);
   - local echo AUTO with a BBS that stops and restarts echoing; a plain TCP service (the fake BBS in raw mode, Protocol RAW) with Enter = CR LF and echo AUTO, then NO;
   - the list: SAVE in the popup, S (FCTN-9 writes nothing), the file's line with the settings, nothing read at start, L, opening, calling, changing and ERASE, a file that is not there (nothing lost);
-  - a file of 1.0 and of 1.1 made with xdm99: the old options skipped, a host without port, the settings read, 25 BBSes kept of 27, scrolling down and up, the list full;
+  - a file of 1.0 and of 1.1 made with xdm99: the old options skipped, a host without port, the settings read, 50 BBSes kept of 54, scrolling down and up, the list full;
   - the options: palette, status row → NAWS 40×24, no QUIT there, not saved;
   - inverse in 40 columns (the codes and their patterns);
   - 64 columns: bitmap registers, NAWS 64×23, the ANSI page read back from the bitmap, inverse, scrolling, back to text mode;
@@ -263,7 +290,11 @@ XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in abo
   - PETSCII without F18A: the codes (reverse, graphics, pi, DEL, INST, cursor), the patterns, the lower-case set, the keys;
   - PETSCII with the F18A: 40-column text mode, the C64 colours of each position, the status row in screen codes, 25 rows scrolling;
   - Viewdata with the F18A over telnet: attributes, colours, background, contiguous and separated mosaics, capitals among mosaics, conceal, hold, an 8-bit attribute, the cursor wrapping, the UK characters, the keys; without F18A over raw TCP, the Italian characters, the menus' font back after;
-  - the Italian ROM; the firmware of `main` (the ROM says it lacks the commands).
+  - XMODEM-1K and YMODEM (`YSEND`, `YRECV` of the fake BBS);
+  - PRINT SCREEN in ANSI text mode, 64 columns, PETSCII 40 × 27 and Viewdata (the file read back with xdm99);
+  - the HTTP download (above); Viewdata flashing text coming and going;
+  - 40 × 25 COL scrolling: a PETSCII page moves up whole rows, the pixels and the colours together;
+  - the Italian ROM; the firmware without the terminal commands (the ROM says it lacks them); no APEDSK99 in the box.
 
   `ROM/screenshots.py` makes `docs/screenshots/`.
 

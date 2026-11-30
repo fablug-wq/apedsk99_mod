@@ -9,7 +9,7 @@ A modification of [APEDSK99](https://github.com/jambuur/APEDSK99) by Jochen Buur
 |---|---|
 | APEDSKPR DSR (virtual printer) | tested on real hardware |
 | Firmware commands >70–>73 (CONNECT, SEND, RECV, CLOSE) | tested on real hardware (W5100 shield), in the PC harness and in the co-simulation |
-| APEDSK TERMINAL 1.1 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 25 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27, 40 × 25 in colour or 64 × 24 on the TMS9918 (all but the first in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 or 40 × 25 in colour (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM download and upload (TIFILES files keep their type); local echo and CR LF for plain services. Tested on real hardware with the TMS9918 (ANSI and PETSCII, also on Retrocampus BBS); the F18A modes and Viewdata so far only on the emulated console, with the real firmware and DSR |
+| APEDSK TERMINAL 1.2 (`ROM/APETERM8.bin`, English; 32K bank-switched cartridge, needs 32K; the Italian ROM with `ROM/build.sh it`; 0.2 for 8K loaders in `ROM/v0.2`) | a list of up to 50 BBSes with their own settings (a connection popup), LOAD / SAVE; ANSI in 40 × 24, 40 × 27, 40 × 25 in colour or 64 × 24 on the TMS9918 (all but the first in bitmap mode, 64 with the Tasword 3 font), 80 × 25 with the 16 ANSI colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 or 40 × 25 in colour (its 25 rows) and Viewdata (Prestel, Italian characters as Televideo, flashing text) in 40 × 24, with colours on the F18A; telnet or raw TCP, CP437, inverse; XMODEM, XMODEM-1K and YMODEM (TIFILES files keep their type); PRINT SCREEN to a file or to `PIO`; HTTP download from the list (http:// only), a .DSK image also over a whole disk; local echo and CR LF for plain services. 1.1 tested on real hardware with the TMS9918 (ANSI and PETSCII, also on Retrocampus BBS); 1.2 and the F18A modes so far only on the emulated console, with the real firmware and DSR |
 
 The firmware is compatible with both DSRs, and printing, `FGET`, `FPUT` and `TIME` keep working, also during a telnet session. The network commands add about 390 bytes of flash (about 440 left on the Uno). Details: [Network terminal commands](#network-terminal-commands) below.
 
@@ -32,7 +32,7 @@ To try it without the hardware: `harness/run.sh` (needs g++ and Python 3), or th
 | `docs/BBS-terminal.md` | design notes for the network terminal (firmware and terminal program) |
 | `docs/terminal-mockup.html` | the early mockups of the terminal screens |
 | `docs/screenshots/` | APEDSK TERMINAL in the emulator |
-| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `special.a99`, `bitmap6.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
+| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `http.a99`, `special.a99`, `bitmap6.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
 | `harness/cosim/` | co-simulation: the real firmware as the APEDSK99 card of an emulated TI |
 
 The first commit holds the original files unchanged, so a `git diff` against it shows exactly what was modified.
@@ -135,7 +135,7 @@ Only the shield on the home network: no FTP server is needed for the terminal.
 
 ## APEDSK TERMINAL
 
-Load `ROM/APETERM8.bin` as a 32K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and this firmware it appears as APEDSK TERMINAL in the menu. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
+Load `ROM/APETERM8.bin` as a 32K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and this firmware it appears as APEDSK TERMINAL in the menu. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM / YMODEM, PRINT SCREEN, the HTTP download and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
 
 ## Building
 
