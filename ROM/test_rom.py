@@ -772,8 +772,8 @@ class TestRom(unittest.TestCase):
             i = rows80(m).index("COLORS")
             self.assertEqual([attr80(m, i + 1, c) for c in (0, 1)], [0xF4, 0x4F])
 
-    def xfer(self, m, cmd, key, name, wait="Done."):
-        """the BBS command, then F9 D / U and the file name"""
+    def xfer(self, m, cmd, key, name, wait="Done.", proto="X"):
+        """the BBS command, then F9 D / U and the file name (U: the protocol)"""
         m.type(cmd + "\r")
         tc.wait_line(m, cmd)
         m.press("FCTN", "9")
@@ -783,6 +783,9 @@ class TestRom(unittest.TestCase):
         for _ in range(16):
             m.press("FCTN", "S")
         m.type(name + "\r")
+        if key == "U":
+            wait_for(m, "X=XMODEM K=XMODEM-1K Y=YMODEM")
+            m.type(proto)
         wait_for(m, wait, 6000)
         m.type(" ")
 
@@ -846,6 +849,23 @@ class TestRom(unittest.TestCase):
             m.type(" ")
             m.type("QUIT\r")
             wait_for(m, "Closed by the BBS")
+
+    def test_ymodem(self):
+        """YMODEM download (block 0 known, blocks of 1024), upload back as YMODEM
+        and as XMODEM-1K (a block of 1024 where 4 sectors are left)"""
+        prog = fake_bbs.test_program_big()
+        with self.machine() as m:
+            self.connect(m)
+            self.xfer(m, "YSEND", "D", "DSK1.YTEST")
+            wait_for(m, "YSEND OK")
+            self.xfer(m, "YRECV", "U", "DSK1.YTEST", proto="Y")
+            wait_for(m, "YRECV OK YTEST 1664")
+            with open(os.path.join(self.rig.dir, "yrecv.bin"), "rb") as f:
+                self.assertEqual(f.read(), prog)                        # the same file back
+            self.xfer(m, "XRECV", "U", "DSK1.YTEST", proto="K")
+            wait_for(m, "XRECV OK 1664")
+            with open(os.path.join(self.rig.dir, "xrecv.bin"), "rb") as f:
+                self.assertEqual(f.read(), prog)
 
     def test_xmodem_raw(self):
         """XMODEM over raw TCP: >FF is not doubled (the test file has every byte value)"""

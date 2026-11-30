@@ -6,9 +6,14 @@
 * with the type in the header (subprogram >15, "file direct output") and
 * written sector by sector; any other file becomes DIS/FIX 128, one record a
 * block (the last block keeps its padding).
+* YMODEM is known by its block 0 (name and size): ACKed, then C again; after
+* the file, C again for the block 0 that ends the batch. The name typed on the
+* TI is the one used.
 * Upload: the file is read sector by sector (subprogram >14, "file direct
-* input") and sent as TIFILES, blocks of 128, CRC or checksum as the
-* receiver asks.
+* input") and sent as TIFILES, CRC or checksum as the receiver asks; the
+* protocol asked each time: XMODEM (blocks of 128), XMODEM-1K (1024 where 4
+* sectors are left, with CRC) or YMODEM (XMODEM-1K after a block 0 with the
+* name and the size, and an empty block 0 at the end).
 * During the transfer telnet is asked for BINARY; IAC is doubled out and
 * undone in, the other commands are skipped. In raw TCP every byte is data.
 ********************************************************************************
@@ -32,6 +37,8 @@ XCOL   EQU  XV+32
 XMAX   EQU  XV+34
 XLEN   EQU  XV+36
 XSAVE  EQU  XV+40                     * 5 words
+XYM    EQU  XV+50                     * download: YMODEM's block 0 came
+XUPM   EQU  XV+52                     * upload: 0 XMODEM, 1 XMODEM-1K, 2 YMODEM
 
 SOH    EQU  1
 STX    EQU  2
@@ -82,6 +89,7 @@ XD1    BL   @XBINON
        CLR  @XSEC
        CLR  @XIAC
        CLR  @RXN
+       CLR  @XYM
 XD2    LI   R1,'C'                    * nothing yet: C (or NAK) again
        MOV  @XCRC,R0
        JNE  XD2A
@@ -93,8 +101,9 @@ XD3    LI   R3,180
        CI   R0,1
        JEQ  XDTO
        MOV  R0,R0
-       JNE  XDSTOP
-       CI   R1,SOH
+       JEQ  XD3A
+       B    @XDSTOP
+XD3A   CI   R1,SOH
        JEQ  XD4
        CI   R1,STX
        JEQ  XD4K
@@ -123,7 +132,14 @@ XD4A   MOV  R0,@XN
        MOV  R0,R0
        JNE  XDSTOP
        MOV  @XRB,R0
-       C    R0,@XBLK
+       JNE  XD4B                      * block 0 before the data: YMODEM
+       MOV  @XCNT,R2
+       JNE  XD4B
+       SETO @XYM
+       LI   R1,ACK                    * ACK, then C for the data
+       BL   @XPUTB
+       JMP  XD2
+XD4B   C    R0,@XBLK
        JEQ  XD5
        MOV  @XBLK,R2                  * the last one again: ACK
        DEC  R2
@@ -160,7 +176,10 @@ XDEOT  BL   @XFINR
        LI   R1,ACK
        BL   @XPUTB
        BL   @TXFLSH
-       LI   R1,MXOK
+       MOV  @XYM,R0
+       JEQ  XDE9
+       BL   @XYEND
+XDE9   LI   R1,MXOK
        JMP  XDEND
 XDCANR LI   R1,MXCAN
        JMP  XDEND0
@@ -353,7 +372,11 @@ XU0B   MOVB *R0+,*R1+
 XU0C   MOVB *R0+,*R1+
        DEC  R2
        JNE  XU0C
-       BL   @XBINON
+       BL   @XASKP
+       MOV  R0,R0
+       JEQ  XU0F
+       B    @XU99
+XU0F   BL   @XBINON
        LI   R1,MXRUN
        BL   @FAR1
        DATA SRMSG
@@ -364,19 +387,31 @@ XU0C   MOVB *R0+,*R1+
 XU1    LI   R3,3600                   * the receiver: C or NAK, a minute
        BL   @XGETB
        MOV  R0,R0
-       JNE  XUSTOP
-       CI   R1,'C'
+       JEQ  XU1A
+       B    @XUSTOP
+XU1A   CI   R1,'C'
        JEQ  XU1C
        CI   R1,NAK
        JEQ  XU1N
        CI   R1,CAN
-       JEQ  XUCANR
-       JMP  XU1
+       JNE  XU1
+       B    @XUCANR
 XU1C   LI   R0,1
        JMP  XU1D
 XU1N   CLR  R0
 XU1D   MOV  R0,@XCRC
-       LI   R0,1
+       JNE  XU1E                      * the checksum: blocks of 128 only
+       CLR  @XUPM
+XU1E   LI   R0,128
+       MOV  R0,@XN
+       MOV  @XUPM,R0
+       CI   R0,2
+       JNE  XU1F
+       BL   @XYHDR                    * YMODEM: block 0, then C again
+       MOV  R0,R0
+       JEQ  XU1F
+       B    @XUERR
+XU1F   LI   R0,1
        MOV  R0,@XBLK
        CLR  @XSEC
        LI   R4,TIHDR
@@ -385,7 +420,20 @@ XU1D   MOV  R0,@XCRC
        JNE  XUERR
 XU2    C    @XSEC,@XTOT
        JHE  XUEOT
-       MOV  @XSEC,@SUBINF+2
+       MOV  @XUPM,R0                  * 1K: 4 sectors left? one block of 1024
+       JEQ  XU2B
+       MOV  @XTOT,R0
+       S    @XSEC,R0
+       CI   R0,4
+       JL   XU2B
+       BL   @XU1K
+       MOV  R0,R0
+       JEQ  XU2
+       CI   R0,5
+       JNE  XU2C
+       B    @XUDSK
+XU2C   B    @XUERR
+XU2B   MOV  @XSEC,@SUBINF+2
        LI   R4,1
        LI   R1,>1400
        BL   @XSUBIO
@@ -417,7 +465,11 @@ XUE2   LI   R3,600
        JNE  XUSTOP
        CI   R1,ACK
        JNE  XUE2
-       LI   R1,MXOK
+       MOV  @XUPM,R0
+       CI   R0,2
+       JNE  XUE2B
+       BL   @XYLAST
+XUE2B  LI   R1,MXOK
        JMP  XUEND
 XUE3   INC  @XERR
        MOV  @XERR,R0
@@ -449,22 +501,26 @@ XU99   BL   @ATREST
        MOV  *R10+,R11
        B    *R11
 
-* send the 128 bytes at R4 as block XBLK until ACK -> R0 = 0, or 1 failed,
-* 2 FCTN-9, 3 hung up, 4 CAN
+* send the XN bytes (128: SOH, 1024: STX) at R4 as block XBLK until ACK
+* -> R0 = 0, or 1 failed, 2 FCTN-9, 3 hung up, 4 CAN
 XSBLK  DECT R10
        MOV  R11,*R10
        CLR  @XERR
 XSB1   CLR  @XCRCV
        CLR  @XSUM
        LI   R1,SOH
-       BL   @XPUTB
+       MOV  @XN,R0
+       CI   R0,128
+       JEQ  XSB1A
+       LI   R1,STX
+XSB1A  BL   @XPUTB
        MOV  @XBLK,R1
        BL   @XPUTB
        LI   R1,>00FF
        S    @XBLK,R1
        BL   @XPUTB
        MOV  R4,R5
-       LI   R6,128
+       MOV  @XN,R6
 XSB2   MOVB *R5+,R1
        SRL  R1,8
        BL   @CRCB
@@ -512,6 +568,160 @@ XSB7   INC  @XERR
        JL   XSB1
        LI   R0,1
 XSB9   MOV  *R10+,R11
+       B    *R11
+
+* the protocol of an upload: X, K or Y -> XUPM, R0 = 0; FCTN-9: R0 = 1
+XASKP  DECT R10
+       MOV  R11,*R10
+       LI   R1,MXPROT
+       BL   @FAR1
+       DATA SRMSG
+XP0    BL   @WKEY
+       CI   R0,K.BACK
+       JEQ  XP9
+       ANDI R0,>00DF
+       CLR  R1
+       CI   R0,'X'
+       JEQ  XP8
+       INC  R1
+       CI   R0,'K'
+       JEQ  XP8
+       INC  R1
+       CI   R0,'Y'
+       JNE  XP0
+XP8    MOV  R1,@XUPM
+       CLR  R0
+XP9    MOV  *R10+,R11
+       B    *R11
+
+* the next 4 sectors into XBUF, sent as one block of 1024 -> R0 = 0, 5 disk
+* error, or as XSBLK
+XU1K   DECT R10
+       MOV  R11,*R10
+       LI   R5,XBUF
+XK1    MOV  @XSEC,@SUBINF+2
+       LI   R4,1
+       LI   R1,>1400
+       BL   @XSUBIO
+       MOV  R0,R0
+       JNE  XK8
+       LI   R0,SECVDP
+       MOV  R5,R1
+       LI   R2,256
+       BL   @VMBR
+       AI   R5,256
+       INC  @XSEC
+       CI   R5,XBUF+1024
+       JL   XK1
+       LI   R0,1024
+       MOV  R0,@XN
+       LI   R4,XBUF
+       BL   @XSBLK
+       LI   R1,128
+       MOV  R1,@XN
+       JMP  XK9
+XK8    LI   R0,5
+XK9    MOV  *R10+,R11
+       B    *R11
+
+* download, YMODEM: after the file C, the block 0 that ends the batch, ACK
+XYEND  DECT R10
+       MOV  R11,*R10
+       LI   R1,'C'
+       BL   @XPUTB
+       BL   @TXFLSH
+XE1A   LI   R3,600
+       BL   @XGETB
+       MOV  R0,R0
+       JNE  XE9A
+       CI   R1,SOH
+       JNE  XE1A
+       LI   R0,128
+       MOV  R0,@XN
+       BL   @XRBLK
+       MOV  R0,R0
+       JNE  XE9A
+       LI   R1,ACK
+       BL   @XPUTB
+       BL   @TXFLSH
+XE9A   MOV  *R10+,R11
+       B    *R11
+
+* upload, YMODEM: after the file, at C an empty block 0
+XYLAST DECT R10
+       MOV  R11,*R10
+XL1    LI   R3,600
+       BL   @XGETB
+       MOV  R0,R0
+       JNE  XL9
+       CI   R1,'C'
+       JNE  XL1
+       LI   R0,XBUF
+       LI   R2,64
+XL2    CLR  *R0+
+       DEC  R2
+       JNE  XL2
+       CLR  @XBLK
+       LI   R4,XBUF
+       BL   @XSBLK
+XL9    MOV  *R10+,R11
+       B    *R11
+
+* YMODEM's block 0 (the name after DSKn., 0, the size in decimal: the
+* TIFILES header and the sectors), sent; then C -> R0 = 0, or as XSBLK
+XYHDR  DECT R10
+       MOV  R11,*R10
+       LI   R0,XBUF
+       LI   R2,64
+XH0    CLR  *R0+
+       DEC  R2
+       JNE  XH0
+       MOVB @XNAME,R2                 * the name
+       SRL  R2,8
+       AI   R2,-5
+       LI   R0,XNAME+6
+       LI   R1,XBUF
+XH1    MOVB *R0+,*R1+
+       DEC  R2
+       JGT  XH1
+       INC  R1                        * the size: 128 + 256 * sectors
+       MOV  @XTOT,R2
+       MOV  R2,R3
+       SRL  R2,8
+       SLA  R3,8
+       ORI  R3,128
+       CLR  R5                        * the digits, last first, on the stack
+XH2    DIV  @TEN,R2
+       DECT R10
+       MOV  R3,*R10
+       INC  R5
+       MOV  R2,R3
+       CLR  R2
+       MOV  R3,R3
+       JNE  XH2
+XH3    MOV  *R10+,R0
+       AI   R0,'0'
+       SWPB R0
+       MOVB R0,*R1+
+       DEC  R5
+       JNE  XH3
+       CLR  @XBLK
+       LI   R4,XBUF
+       BL   @XSBLK
+       MOV  R0,R0
+       JNE  XH9
+XH4    LI   R3,3600                   * C again
+       BL   @XGETB
+       MOV  R0,R0
+       JNE  XH9
+       CI   R1,CAN
+       JEQ  XH8
+       CI   R1,'C'
+       JNE  XH4
+       CLR  R0
+       JMP  XH9
+XH8    LI   R0,4
+XH9    MOV  *R10+,R11
        B    *R11
 
 ********************************************************************************

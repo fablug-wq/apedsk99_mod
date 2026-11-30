@@ -18,6 +18,10 @@ Then it works in character mode, echoing what it receives. Lines:
   XSENDTXT -> XMODEM: sends 300 bytes of text (not a TI file)
   XRECV -> XMODEM: receives a file (CRC), keeps it as xrecv.bin in the current
            folder, says "XRECV OK <bytes>" (or "XRECV FAILED")
+  YSEND -> YMODEM: sends BIG.TFI (TIFILES, 6 sectors) as big.tfi (block 0,
+           blocks of 1024, the empty block 0 at the end), says "YSEND OK" (or "YSEND FAILED")
+  YRECV -> YMODEM: receives a file, keeps it as yrecv.bin cut to the size of
+           block 0, says "YRECV OK <name> <size>" (or "YRECV FAILED")
   PETSCII / PETDEMO -> a PETSCII test page / a PETSCII main menu (C64)
   VIEWDATA / VDDEMO -> a Viewdata (Prestel) test page / a Viewdata front page
   QUIT  -> says goodbye and closes the connection
@@ -46,6 +50,13 @@ def test_program():
     data = bytes((i * 7 + 3) % 256 for i in range(600))
     hdr = bytes([7]) + b'TIFILES' + bytes([0, 3, 0x01, 0, 600 % 256, 0, 0, 0])
     return hdr.ljust(128, b'\0') + data.ljust(768, b'\0')
+
+
+def test_program_big():
+    """TIFILES PROGRAM, 1500 bytes: header, then 6 sectors (for blocks of 1024)"""
+    data = bytes((i * 11 + 5) % 256 for i in range(1500))
+    hdr = bytes([7]) + b'TIFILES' + bytes([0, 6, 0x01, 0, 1500 % 256, 0, 0, 0])
+    return hdr.ljust(128, b'\0') + data.ljust(1536, b'\0')
 
 
 TEXT_FILE = b''.join(b'LINE %02d OF A PLAIN FILE\r\n' % i for i in range(12))[:300]
@@ -147,8 +158,89 @@ def xsend(conn, data, use1k=False, raw=False):
     return False
 
 
-def xrecv(conn, raw=False):
+def send_block(io, blk, chunk):
+    """one block (CRC) until ACK -> True; False after 10 tries or CAN"""
+    pkt = bytes([STX if len(chunk) == 1024 else SOH, blk & 255, 255 - (blk & 255)]) + chunk
+    pkt += crc16(chunk).to_bytes(2, 'big')
+    for _ in range(10):
+        io.send(pkt)
+        r = None
+        while r not in (ACK, NAK, CAN):
+            r = io.get(10)
+            if r is None:
+                break
+        if r == ACK:
+            return True
+        if r == CAN:
+            return False
+    return False
+
+
+def wait_c(io, timeout=60):
+    while True:
+        c = io.get(timeout)
+        if c is None or c == CAN:
+            return False
+        if c == ord('C'):
+            return True
+
+
+def ysend(conn, data, name, raw=False):
     io = TelnetIO(conn, raw)
+    if not wait_c(io):
+        return False
+    hdr = name.encode() + b'\0' + str(len(data)).encode() + b'\0'
+    if not send_block(io, 0, hdr.ljust(128, b'\0')) or not wait_c(io, 10):
+        return False
+    blk, pos = 1, 0
+    while pos < len(data):
+        size = 1024 if len(data) - pos > 128 else 128
+        if not send_block(io, blk, data[pos:pos + size].ljust(size, b'\x1a')):
+            return False
+        pos += size
+        blk += 1
+    for _ in range(10):
+        io.send([EOT])
+        if io.get(10) == ACK:
+            break
+    else:
+        return False
+    return wait_c(io, 10) and send_block(io, 0, bytes(128))
+
+
+def yrecv(conn, raw=False):
+    """-> (name, size, data cut to size) or None"""
+    io = TelnetIO(conn, raw)
+    for _ in range(20):
+        io.send(b'C')
+        c = io.get(3)
+        if c == SOH:
+            break
+    else:
+        return None
+    body = io.read(2 + 128 + 2)
+    if body is None or body[0] != 0 or crc16(body[2:130]) != int.from_bytes(body[130:], 'big'):
+        return None
+    name, rest = body[2:130].split(b'\0', 1)
+    size = int(rest.split(b'\0', 1)[0].split(b' ')[0] or b'0')
+    io.send([ACK])
+    data = xrecv(conn, raw, io)
+    if data is None:
+        return None
+    for _ in range(5):                                # C: the empty block 0
+        io.send(b'C')
+        c = io.get(3)
+        if c == SOH:
+            body = io.read(2 + 128 + 2)
+            if body is not None and body[0] == 0 and not any(body[2:130]):
+                io.send([ACK])
+                return name.decode('latin-1'), size, data[:size]
+            return None
+    return None
+
+
+def xrecv(conn, raw=False, io=None):
+    io = io or TelnetIO(conn, raw)
     for _ in range(20):
         io.send(b'C')
         c = io.get(3)
@@ -471,6 +563,19 @@ def handle(conn):
                 data = TEXT_FILE if cmd == b'XSENDTXT' else test_program()
                 ok = xsend(conn, data, cmd == b'XSEND1K')
                 conn.sendall(b'\r\nXSEND %s\r\n' % (b'OK' if ok else b'FAILED'))
+                line = b''
+                conn.settimeout(30)
+            elif cmd == b'YSEND':
+                ok = ysend(conn, test_program_big(), 'big.tfi')
+                conn.sendall(b'\r\nYSEND %s\r\n' % (b'OK' if ok else b'FAILED'))
+                line = b''
+                conn.settimeout(30)
+            elif cmd == b'YRECV':
+                got = yrecv(conn)
+                if got is not None:
+                    with open('yrecv.bin', 'wb') as f:
+                        f.write(got[2])
+                conn.sendall(b'\r\nYRECV %s\r\n' % (('OK %s %d' % got[:2]).encode() if got else b'FAILED'))
                 line = b''
                 conn.settimeout(30)
             elif cmd == b'XRECV':

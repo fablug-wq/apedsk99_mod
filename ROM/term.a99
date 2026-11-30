@@ -130,10 +130,10 @@ TI64   LI   R0,64                     * 64 columns: bitmap mode, 4 x 8 cells
        MOV  R0,@STP
        LI   R0,MANS64
        MOV  R0,@SANSI
-       LI   R0,F64ROM                 * the font: bank 2 -> the 32K
+       LI   R0,F64ROM                 * the font: bank 3 -> the 32K
        LI   R1,FONT64
        LI   R2,2048
-       LI   R3,>6004
+       LI   R3,>6006
        LI   R4,>6002
        BL   @BKCOPY
        BL   @BMINIT

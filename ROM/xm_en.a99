@@ -19,4 +19,6 @@ MXNF   TEXT ' File not found. Any key.'
        BYTE 0
 MXBADN TEXT ' The name: DSKn.NAME. Any key.'
        BYTE 0
+MXPROT TEXT ' X=XMODEM K=XMODEM-1K Y=YMODEM'
+       BYTE 0
        EVEN

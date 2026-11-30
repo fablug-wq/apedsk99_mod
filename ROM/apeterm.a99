@@ -591,14 +591,14 @@ PERIOD TEXT '.'
        COPY "xm_en.a99"
        .endif
 
-* bank 2: the 64-column font, the transfers, PETSCII / Viewdata; bank 3: the
-* 40 x 27 bitmap (bitmap6.a99)
+* bank 2: the transfers, PETSCII / Viewdata; bank 3: the 40 x 27 bitmap
+* (bitmap6.a99), PRINT SCREEN, the 64-column font
        BANK 2
-       COPY "font64.a99"
        COPY "xmodem.a99"
        COPY "special.a99"
 
        BANK 3
        COPY "bitmap6.a99"
+       COPY "font64.a99"
 
        END

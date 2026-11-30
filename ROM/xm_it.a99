@@ -19,4 +19,6 @@ MXNF   TEXT ' File non trovato. Un tasto.'
        BYTE 0
 MXBADN TEXT ' Il nome: DSKn.NOME. Un tasto.'
        BYTE 0
+MXPROT TEXT ' X=XMODEM K=XMODEM-1K Y=YMODEM'
+       BYTE 0
        EVEN
