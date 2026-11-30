@@ -34,8 +34,8 @@ To try it without the hardware: `harness/run.sh` (needs g++ and Python 3), or th
 | `docs/screenshots/` | APEDSK TERMINAL in the emulator |
 | `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `http.a99`, `special.a99`, `bitmap6.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
 | `harness/cosim/` | co-simulation: the real firmware as the APEDSK99 card of an emulated TI |
-| `ai-bridge/` | TI AI BRIDGE: a Python telnet bridge on a PC to chat with Google Gemini from APEDSK TERMINAL |
-| `http-bridge/` | TI WEB BRIDGE: a Python telnet bridge on a PC to read web pages (https too) as text from APEDSK TERMINAL |
+| `bridge-ai/` | TI AI BRIDGE: a Python telnet bridge on a PC to chat with Google Gemini from APEDSK TERMINAL |
+| `bridge-http/` | TI WEB BRIDGE: a Python telnet bridge on a PC to read web pages (https too) as text from APEDSK TERMINAL |
 
 The first commit holds the original files unchanged, so a `git diff` against it shows exactly what was modified.
 
