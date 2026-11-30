@@ -132,7 +132,7 @@ BK0    MOV  *R1+,R2
        BL   @MSGCLR
        B    *R3
 BKKEYS DATA K.UP,BKUP,K.DOWN,BKDOWN,K.ENTR,BKOPEN,'N',BKNEW,'L',BKLOAD
-       DATA 'S',BKSAVE,'O',OPTSC,K.QUIT,BKQUIT,0
+       DATA 'S',BKSAVE,'O',OPTSC,'G',GOHTTP,K.QUIT,BKQUIT,0
 
 * FCTN-E / FCTN-X: the chosen entry, the list scrolls to keep it in sight
 BKUP   MOV  @LSEL,R0
@@ -1623,7 +1623,7 @@ MFULL  TEXT 'The list is full (25 BBS).'
 * the keys of the list, in English in both ROMs
 MKEYS1 TEXT 'FCTN-E/X CHOOSE  ENTER OPEN  N NEW'
        BYTE 0
-MKEYS2 TEXT 'L LOAD  S SAVE  O OPTIONS'
+MKEYS2 TEXT 'L LOAD  S SAVE  O OPTIONS  G HTTP'
        BYTE 0
 MKEYS5 TEXT 'FCTN+= QUIT'
        BYTE 0

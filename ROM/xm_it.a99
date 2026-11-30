@@ -21,4 +21,18 @@ MXBADN TEXT ' Il nome: DSKn.NOME. Un tasto.'
        BYTE 0
 MXPROT TEXT ' X=XMODEM K=XMODEM-1K Y=YMODEM'
        BYTE 0
+MHSAVE TEXT ' SALVA IN:'
+       BYTE 0
+MHBAD  TEXT ' URL non valido. Un tasto.'
+       BYTE 0
+MHSSL  TEXT ' https: qui non si puo''. Un tasto.'
+       BYTE 0
+MHCONN TEXT ' Connessione...'
+       BYTE 0
+MHNOC  TEXT ' Nessuna connessione. Un tasto.'
+       BYTE 0
+MHDSK  TEXT ' Immagine disco: su tutto il disco? S/N'
+       BYTE 0
+MHBIG  TEXT ' Troppo grande per quel disco. Un tasto.'
+       BYTE 0
        EVEN

@@ -1,5 +1,5 @@
 ********************************************************************************
-* APEDSK TERMINAL 1.1 - telnet / BBS terminal for the TI-99/4A with APEDSK99
+* APEDSK TERMINAL 1.2 - telnet / BBS terminal for the TI-99/4A with APEDSK99
 *
 * 32K cartridge ROM at >6000, four banks of 8K (non-inverted: a write to
 * >6000 + 2 * n selects bank n). Needs the 32K memory expansion and the
@@ -217,6 +217,8 @@ GOTERM CLR  @>6002
        B    @TERM
 GOBOOK CLR  @>6000
        B    @BOOKSC
+GOHTTP CLR  @>6004
+       B    @HTTP
 
 * R2 bytes from address R0 of bank R3 (its switch address) to R1, back to bank R4
 BKCOPY CLR  *R3
@@ -595,6 +597,7 @@ PERIOD TEXT '.'
 * (bitmap6.a99), PRINT SCREEN, the 64-column font
        BANK 2
        COPY "xmodem.a99"
+       COPY "http.a99"
        COPY "special.a99"
 
        BANK 3

@@ -10,6 +10,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
+import http.server
+import functools
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -866,6 +869,67 @@ class TestRom(unittest.TestCase):
             wait_for(m, "XRECV OK 1664")
             with open(os.path.join(self.rig.dir, "xrecv.bin"), "rb") as f:
                 self.assertEqual(f.read(), prog)
+
+    def test_http(self):
+        """G in the list: HTTP downloads from a server on the PC; a TIFILES file
+        keeps its type, a plain file is DIS/FIX 128, a .DSK image over a whole
+        disk; an answer that is not 200 and https shown"""
+        web = os.path.join(self.rig.dir, "web")
+        os.makedirs(web)
+        big = fake_bbs.test_program_big()
+        with open(os.path.join(web, "big.tfi"), "wb") as f:
+            f.write(big)
+        with open(os.path.join(web, "hello.txt"), "wb") as f:
+            f.write(fake_bbs.TEXT_FILE)
+        image = os.path.join(REPO, "SD", "DISKS", "NETTEST.DSK")
+        with open(image, "rb") as f, open(os.path.join(web, "nettest.dsk"), "wb") as g:
+            g.write(f.read())
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=web)
+        handler.log_message = lambda *a: None
+        server = http.server.HTTPServer(("127.0.0.1", 2380), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        xdm = os.path.join(os.environ.get("XDT99", ""), "xdm99.py")
+
+        def get(m, url, name=None, done="Done.", yes=None):
+            for _ in range(80):
+                m.press("FCTN", "S")
+            m.type(url + "\r")
+            if name:
+                wait_for(m, "SAVE TO:")
+                for _ in range(16):
+                    m.press("FCTN", "S")
+                m.type(name + "\r")
+            if yes:
+                wait_for(m, "over the whole disk? Y/N", 1200)
+                m.type(yes, wait=None)
+            wait_for(m, done, 3000)
+            m.type(" ")
+            wait_for(m, "URL (http://")
+        try:
+            with self.machine() as m:
+                self.assertIn("G HTTP", rows(m)[22])
+                m.type("G")
+                wait_for(m, "URL (http://")
+                get(m, "127.0.0.1:2380/big.tfi", "DSK1.BIG")
+                out = os.path.join(self.rig.dir, "big.out")
+                subprocess.check_call([sys.executable, xdm, os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK"),
+                                       "-e", "BIG", "-o", out])
+                with open(out, "rb") as f:
+                    self.assertEqual(f.read(), big[128:128 + 1500])      # PROGRAM, its 1500 bytes
+                get(m, "http://127.0.0.1:2380/hello.txt", "DSK1.HELLO")
+                cat = subprocess.run([sys.executable, xdm, os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK")],
+                                     capture_output=True, text=True).stdout
+                self.assertRegex(cat, r"HELLO\s+\d+\s+DIS/FIX 128")
+                get(m, "127.0.0.1:2380/nettest.dsk", "DSK2.X", yes="Y")
+                with open(image, "rb") as f, open(os.path.join(self.rig.sd, "DISKS", "_APEDSK2.DSK"), "rb") as g:
+                    self.assertEqual(g.read()[:92160], f.read())         # all its sectors on DSK2
+                get(m, "127.0.0.1:2380/none", "DSK1.NONE", done="404")
+                get(m, "https://example.org/x", done="https: not possible")
+                m.press("FCTN", "9")
+                wait_for(m, "BBS LIST")
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_xmodem_raw(self):
         """XMODEM over raw TCP: >FF is not doubled (the test file has every byte value)"""

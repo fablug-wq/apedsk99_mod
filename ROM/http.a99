@@ -1,0 +1,597 @@
+********************************************************************************
+* http.a99 - APEDSK TERMINAL, bank 2: HTTP download (G in the BBS list)
+*
+* The URL (http:// only: https needs a cryptography out of reach here) is
+* host[:port][/path], 80 by default. GET path HTTP/1.0 through the network
+* commands (raw TCP); after the status line (200 expected) and the headers,
+* the body until the server closes. It is saved as a download is (XSTORE: a
+* TIFILES file keeps its type, any other is DIS/FIX 128); a disk image (a
+* name ending in .DSK, "DSK" at bytes 13-15 of sector 0) can instead be
+* written over a whole disk, sector by sector (subprogram >10), if that disk
+* has as many sectors.
+********************************************************************************
+HURL   EQU  >B600                     * the URL: length, 76 characters
+HHOST  EQU  >B650                     * CONNECT's host:port, 0 (64)
+HPATH  EQU  XV+54                     * where the path starts in HURL
+HHLEN  EQU  XV+56                     * the host's length (with the port)
+HDSK   EQU  XV+58                     * the body goes to a whole disk
+HSN    EQU  XV+60                     * its next sector
+HEND   EQU  XV+62                     * the server has closed
+HCA    EQU  XV+64                     * bytes in the first 128 of the body
+HCB    EQU  XV+66                     * in the next 128
+HMAXL  EQU  76
+
+HTTP   LI   R10,STACK
+       CLR  @COLM                     * the terminal's status row in text mode
+       CLR  @TYPEM
+       LI   R0,40
+       MOV  R0,@COLS
+       MOV  R0,@ROWB
+       LI   R0,23
+       MOV  R0,@SROWN
+       CLR  @INVM
+       CLR  @ATDEP
+       CLR  @CURON
+       LI   R0,1
+       MOV  R0,@PROTM                 * every byte is data
+HT0    BL   @CLS
+       LI   R3,HSCR
+       BL   @DRAWL
+       LI   R0,1*40                   * the lines under the title, over the keys
+       LI   R1,>C400
+       LI   R2,40
+       BL   @VFILL
+       LI   R0,21*40
+       LI   R1,>C400
+       LI   R2,40
+       BL   @VFILL
+       BL   @HEDIT                    * the URL
+       MOV  R0,R0
+       JEQ  HT1
+       B    @GOBOOK
+HT1    BL   @HPARSE
+       MOV  R0,R0
+       JEQ  HT2
+       BL   @FAR1
+       DATA SRMSG
+       BL   @WKEY
+       JMP  HT0
+HT2    LI   R1,MHSAVE                 * the file
+       BL   @XASKF
+       MOV  R0,R0
+       JNE  HT0
+       BL   @HGET
+       JMP  HT0
+
+* the URL on rows 5-6 (after "http://"): letters add, FCTN-S deletes, ENTER
+* -> R0 = 0; FCTN-9 -> R0 = 1
+HEDIT  DECT R10
+       MOV  R11,*R10
+HE0    LI   R0,5*40                   * the URL and the cursor, rows 5-7 blank
+       LI   R1,>2000
+       LI   R2,120
+       BL   @VFILL
+       LI   R0,5*40
+       BL   @VWA
+       LI   R1,HURL
+       MOVB *R1+,R2
+       SRL  R2,8
+       JEQ  HE1
+HE0A   MOVB *R1+,@VDPWD
+       DEC  R2
+       JNE  HE0A
+HE1    LI   R1,>DB00
+       MOVB R1,@VDPWD
+HE2    BL   @KEY
+       MOV  R0,R0
+       JEQ  HE2
+       CI   R0,K.ENTR
+       JEQ  HE8
+       CI   R0,K.BACK
+       JEQ  HE7
+       MOVB @HURL,R1
+       SRL  R1,8
+       CI   R0,K.LEFT
+       JNE  HE3
+       MOV  R1,R1
+       JEQ  HE2
+       DEC  R1
+       JMP  HE4
+HE3    CI   R0,33
+       JL   HE2
+       CI   R0,126
+       JH   HE2
+       CI   R1,HMAXL
+       JHE  HE2
+       SWPB R0
+       MOVB R0,@HURL+1(R1)
+       INC  R1
+HE4    SWPB R1
+       MOVB R1,@HURL
+       JMP  HE0
+HE7    LI   R0,1
+       JMP  HE9
+HE8    CLR  R0
+HE9    MOV  *R10+,R11
+       B    *R11
+
+* HURL -> HHOST (host:port, 0), HHLEN, HPATH; "http://" in front skipped ->
+* R0 = 0, or R1 = the message (the URL is not good)
+HPARSE LI   R1,MHBAD
+       MOVB @HURL,R2
+       SRL  R2,8
+       LI   R3,HURL+1                 * R3: the next character, R2 left
+       LI   R4,HPFX                   * "http://": skipped
+       MOV  R3,R5
+       LI   R6,7
+HQ0    MOVB *R5+,R0
+       CB   R0,@BLOWA
+       JL   HQ0A
+       AI   R0,->2000
+HQ0A   CB   R0,*R4+
+       JNE  HQ1
+       DEC  R6
+       JNE  HQ0
+       AI   R3,7
+       AI   R2,-7
+       JMP  HQ2
+HQ1    LI   R4,HPFXS                  * "https": not possible
+       MOV  R3,R5
+       LI   R6,5
+HQ1A   MOVB *R5+,R0
+       CB   R0,@BLOWA
+       JL   HQ1B
+       AI   R0,->2000
+HQ1B   CB   R0,*R4+
+       JNE  HQ2
+       DEC  R6
+       JNE  HQ1A
+       LI   R1,MHSSL
+       JMP  HQ9
+HQ2    MOV  R2,R2                     * the host: up to / or the end
+       JLE  HQ9
+       LI   R4,HHOST
+       CLR  R5                        * R5: its length, R6: a : was there
+       CLR  R6
+HQ3    MOV  R2,R2
+       JEQ  HQ4
+       CB   *R3,@HSLASH
+       JEQ  HQ4
+       CB   *R3,@HCOLON
+       JNE  HQ3A
+       SETO R6
+HQ3A   MOVB *R3+,*R4+
+       INC  R5
+       DEC  R2
+       JMP  HQ3
+HQ4    MOV  R5,R5
+       JEQ  HQ9
+       MOV  R5,@HHLEN
+       MOV  R6,R6                     * no port: :80
+       JNE  HQ5
+       LI   R0,HP80
+HQ4A   MOVB *R0+,*R4+
+       JNE  HQ4A
+       DEC  R4
+HQ5    CLR  R0
+       MOVB R0,*R4
+       MOV  R3,@HPATH                 * the path: from the / (none: /)
+       CLR  R0
+HQ9    B    *R11
+
+* the download: connect, ask, read the answer, the body to the file or the
+* disk; the messages on the status row
+HGET   DECT R10
+       MOV  R11,*R10
+       CLR  R4                        * the file there already? replace it, Y/N
+       CLR  @SUBINF+2
+       LI   R1,>1400
+       BL   @XSUBIO
+       MOV  R0,R0
+       JNE  HG1
+       LI   R1,MXREP
+       BL   @XYN
+       MOV  R0,R0
+       JNE  HG0
+       B    @HG99
+HG0    LI   R1,>0700                  * DELETE
+       CLR  R2
+       BL   @PABNEW
+       BL   @DSRLNK
+HG1    LI   R1,MHCONN
+       BL   @FAR1
+       DATA SRMSG
+       LI   R0,>7300                  * CLOSE, CONNECT
+       BL   @NETCMD
+       LI   R1,HHOST
+       LI   R2,CALLBF
+HG1A   MOVB *R1+,*R2+
+       JNE  HG1A
+       LI   R0,>D000                  * the FD1771's Force Interrupt (after a
+       MOVB R0,@WCOMND                * disk call the firmware may still run it)
+       LI   R0,>7000
+       BL   @NETCMD
+       CI   R0,>FF                    * >FF: connected
+       JEQ  HG2
+       LI   R1,MHNOC
+       B    @HGMSG
+HG2    CLR  @XIAC                     * the request
+       CLR  @RXN
+       CLR  @TXN
+       LI   R6,HGETS                  * (TXPUT loses R2, TXFLSH R1-R5)
+       BL   @HSTR
+       MOV  @HPATH,R6
+       LI   R7,HURL+1
+       MOVB @HURL,R0
+       SRL  R0,8
+       A    R0,R7
+       C    R6,R7
+       JL   HG2A
+       LI   R6,HSLASH                 * no path: /
+       LI   R7,HSLASH+1
+HG2A   MOVB *R6+,R1
+       SRL  R1,8
+       BL   @TXPUT
+       BL   @HFL
+       C    R6,R7
+       JL   HG2A
+       LI   R6,HGET2                  * HTTP/1.0, Host:
+       BL   @HSTR
+       LI   R6,HHOST
+       MOV  @HHLEN,R7
+HG2B   MOVB *R6+,R1
+       SRL  R1,8
+       BL   @TXPUT
+       BL   @HFL
+       DEC  R7
+       JNE  HG2B
+       LI   R6,HGET3
+       BL   @HSTR
+       BL   @TXFLSH
+       BL   @HLINE                    * HTTP/1.x 200 ...
+       MOV  R0,R0
+       JEQ  HG2C
+       B    @HGFAIL
+HG2C
+       LI   R0,RECBUF+9
+       LI   R1,H200
+       LI   R2,3
+HG3    CB   *R0+,*R1+
+       JNE  HGNOT
+       DEC  R2
+       JNE  HG3
+HG4    BL   @HLINE                    * the headers, until an empty line
+       MOV  R0,R0
+       JEQ  HG4A
+       B    @HGFAIL
+HG4A
+       MOV  R1,R1
+       JNE  HG4
+       LI   R1,MXRUN
+       BL   @FAR1
+       DATA SRMSG
+       CLR  @XCNT
+       CLR  @XTIF
+       CLR  @XL3
+       CLR  @XSB
+       CLR  @XSEC
+       CLR  @HDSK
+       CLR  @HEND
+       LI   R4,XBUF                   * the first 256 bytes: a disk image?
+       BL   @HREAD
+       MOV  R0,R0
+       JNE  HGSTOP
+       MOV  R2,@HCA
+       LI   R4,XBUF+128
+       BL   @HREAD
+       MOV  R0,R0
+       JNE  HGSTOP
+       MOV  R2,@HCB
+       BL   @HISDSK
+       MOV  R0,R0
+       JEQ  HG6
+       BL   @HDISK                    * over the whole disk?
+       MOV  R0,R0
+       JEQ  HG6
+       CI   R0,1
+       JEQ  HG7
+       B    @HG98
+HG6    LI   R0,128                    * to the file, 128 bytes at a time
+       MOV  R0,@XN
+       MOV  @HCA,R0
+       JEQ  HGOK
+       BL   @HSTORE
+       MOV  R0,R0
+       JNE  HGDSK
+       MOV  @HCB,R0
+       JEQ  HGOK
+       LI   R0,XBUF+128
+       LI   R1,XBUF
+       LI   R2,64
+HG6A   MOV  *R0+,*R1+
+       DEC  R2
+       JNE  HG6A
+HG6B   BL   @HSTORE
+       MOV  R0,R0
+       JNE  HGDSK
+       MOV  @HEND,R0
+       JNE  HGOK
+       LI   R4,XBUF
+       BL   @HREAD
+       MOV  R0,R0
+       JNE  HGSTOP
+       MOV  R2,R2
+       JEQ  HGOK
+       JMP  HG6B
+HG7    BL   @HDSKW                    * to the disk: 256 bytes a sector
+       MOV  R0,R0
+       JNE  HGDSK
+       MOV  @HEND,R0
+       JNE  HGOK
+       LI   R4,XBUF
+       BL   @HREAD
+       MOV  R0,R0
+       JNE  HGSTOP
+       MOV  R2,R2
+       JEQ  HGOK
+       LI   R4,XBUF+128
+       BL   @HREAD
+       MOV  R0,R0
+       JNE  HGSTOP
+       JMP  HG7
+HGOK   BL   @XFINR
+       MOV  R0,R0
+       JNE  HGDSK
+       LI   R1,MXOK
+       JMP  HGEND
+HGNOT  LI   R1,RECBUF                 * the status line itself
+       JMP  HGMSG
+HGSTOP CI   R0,2
+       JNE  HGFAIL
+       LI   R1,MXCAN
+       JMP  HGEND0
+HGDSK  LI   R1,MXDSK
+       JMP  HGEND0
+HGFAIL LI   R1,MXFAIL
+HGEND0 DECT R10
+       MOV  R1,*R10
+       BL   @XFINR
+       MOV  *R10+,R1
+HGEND  DECT R10
+       MOV  R1,*R10
+       LI   R0,>7300
+       BL   @NETCMD
+       MOV  *R10+,R1
+       BL   @XDONE
+       JMP  HG99
+HGMSG  DECT R10
+       MOV  R1,*R10
+       LI   R0,>7300
+       BL   @NETCMD
+       MOV  *R10+,R1
+HG98   BL   @FAR1
+       DATA SRMSG
+       BL   @WKEY
+HG99   MOV  *R10+,R11
+       B    *R11
+
+* XBUF (128) to the file, a block more -> R0 = error
+HSTORE DECT R10
+       MOV  R11,*R10
+       BL   @XSTORE
+       MOV  R0,R0
+       JNE  HT9
+       INC  @XCNT
+       BL   @XPROG
+       CLR  R0
+HT9    MOV  *R10+,R11
+       B    *R11
+
+* TXBUF full enough: send it
+HFL    MOV  @TXN,R0
+       CI   R0,48
+       JL   HF9
+       B    @TXFLSH
+HF9    B    *R11
+* the string R6 (0 at the end) -> TXBUF
+HSTR   DECT R10
+       MOV  R11,*R10
+HS1    MOVB *R6+,R1
+       JEQ  HS9
+       SRL  R1,8
+       BL   @TXPUT
+       BL   @HFL
+       JMP  HS1
+HS9    MOV  *R10+,R11
+       B    *R11
+
+* a line of the answer (up to LF, the CR off) -> RECBUF (127 at most, 0 at
+* the end), R1 = its length; R0 = 0, or XGETB's error (3: closed)
+HLINE  DECT R10
+       MOV  R11,*R10
+       LI   R4,RECBUF
+       CLR  R5
+HL1    LI   R3,1800
+       BL   @XGETB
+       MOV  R0,R0
+       JNE  HL9
+       CI   R1,10
+       JEQ  HL8
+       CI   R1,13
+       JEQ  HL1
+       CI   R5,127
+       JHE  HL1
+       SWPB R1
+       MOVB R1,*R4+
+       INC  R5
+       JMP  HL1
+HL8    CLR  R0
+HL9    CLR  R1
+       MOVB R1,*R4
+       MOV  R5,R1
+       MOV  *R10+,R11
+       B    *R11
+
+* 128 bytes of the body to R4, 0s after its end -> R2 = the bytes read, R0 =
+* 0, or 1 / 2 as XGETB; HEND set when the server has closed
+HREAD  DECT R10
+       MOV  R11,*R10
+       LI   R5,128
+       MOV  @HEND,R0
+       JNE  HR7
+HR1    LI   R3,1800
+       BL   @XGETB
+       CI   R0,3
+       JEQ  HR6
+       MOV  R0,R0
+       JNE  HR9
+       SWPB R1
+       MOVB R1,*R4+
+       DEC  R5
+       JNE  HR1
+       JMP  HR8
+HR6    SETO @HEND
+HR7    MOV  R5,R3
+       CLR  R0
+HR7A   MOVB R0,*R4+
+       DEC  R3
+       JNE  HR7A
+HR8    LI   R2,128
+       S    R5,R2
+       CLR  R0
+HR9    MOV  *R10+,R11
+       B    *R11
+
+* the first 256 bytes in XBUF a disk image? the URL ends in .DSK, "DSK" at
+* 13-15 -> R0 = 1
+HISDSK MOVB @HURL,R0
+       SRL  R0,8
+       CI   R0,4
+       JL   HI8
+       AI   R0,HURL-3
+       LI   R1,HDOTD
+       LI   R2,4
+HI1    MOVB *R0+,R3
+       CB   R3,@BLOWA
+       JL   HI2
+       AI   R3,->2000
+HI2    CB   R3,*R1+
+       JNE  HI8
+       DEC  R2
+       JNE  HI1
+       LI   R0,XBUF+13
+       LI   R1,DSKTXT
+       LI   R2,3
+HI3    CB   *R0+,*R1+
+       JNE  HI8
+       DEC  R2
+       JNE  HI3
+       LI   R0,1
+       B    *R11
+HI8    CLR  R0
+       B    *R11
+
+* a disk image: write it over all of DSKn (XDRV)? Its sectors (bytes 10-11)
+* must fit that disk's -> R0 = 1 yes (the disk), 0 no (a file), 2 stop
+* (the message shown)
+HDISK  DECT R10
+       MOV  R11,*R10
+       LI   R1,MHDSK
+       BL   @XYN
+       MOV  R0,R0
+       JEQ  HD9
+       CLR  R0                        * the disk's sector 0
+       LI   R1,1
+       BL   @HSECIO
+       MOV  R0,R0
+       JNE  HD8
+       LI   R0,SECVDP+10
+       BL   @VRA
+       MOVB @VDPRD,R1
+       MOVB @VDPRD,@WS+3
+       C    @XBUF+10,R1
+       JH   HD7
+       SETO @HDSK
+       CLR  @HSN
+       LI   R0,1
+       JMP  HD9
+HD7    LI   R1,MHBIG
+       JMP  HD8A
+HD8    LI   R1,MXDSK
+HD8A   BL   @FAR1
+       DATA SRMSG
+       BL   @WKEY
+       LI   R0,2
+HD9    MOV  *R10+,R11
+       B    *R11
+
+* XBUF (256) -> sector HSN of DSKn -> R0 = error
+HDSKW  DECT R10
+       MOV  R11,*R10
+       LI   R0,SECVDP
+       LI   R1,XBUF
+       LI   R2,256
+       BL   @VMBW
+       MOV  @HSN,R0
+       CLR  R1
+       BL   @HSECIO
+       INC  @HSN
+       INC  @XCNT
+       DECT R10
+       MOV  R0,*R10
+       BL   @XPROG
+       MOV  *R10+,R0
+       MOV  *R10+,R11
+       B    *R11
+
+* sector R0 of drive XDRV, at SECVDP: R1 = 0 write, 1 read -> R0 = error
+* (subprogram >10)
+HSECIO DECT R10
+       MOV  R11,*R10
+       MOVB @XDRV+1,@>834C
+       SWPB R1
+       MOVB R1,@>834D
+       LI   R1,SECVDP
+       MOV  R1,@>834E
+       MOV  R0,@>8350
+       LI   R1,>1000
+       BL   @SUBLNK
+       MOV  *R10+,R11
+       B    *R11
+
+HSCR   DATA 0*40,MHTIT,3*40+1,MHURL,22*40+1,MHKEYS,>FFFF
+MHTIT  TEXT ' APEDSK TERMINAL 1.2 '
+       BYTE >FA
+       TEXT ' HTTP'
+       BYTE 0
+       .ifdef ITALIAN
+MHURL  TEXT 'URL (http://, non https):'
+       BYTE 0
+MHKEYS TEXT 'ENTER SCARICA  F9 INDIETRO'
+       BYTE 0
+       .else
+MHURL  TEXT 'URL (http://, not https):'
+       BYTE 0
+MHKEYS TEXT 'ENTER DOWNLOAD  F9 BACK'
+       BYTE 0
+       .endif
+HPFX   TEXT 'HTTP://'
+HPFXS  TEXT 'HTTPS'
+HSLASH TEXT '/'
+HCOLON TEXT ':'
+HDOTD  TEXT '.DSK'
+H200   TEXT '200'
+HP80   TEXT ':80'
+       BYTE 0
+HGETS  TEXT 'GET '
+       BYTE 0
+HGET2  TEXT ' HTTP/1.0'
+       BYTE 13,10
+       TEXT 'Host: '
+       BYTE 0
+HGET3  BYTE 13,10
+       TEXT 'User-Agent: APEDSK-Terminal/1.2'
+       BYTE 13,10
+       TEXT 'Connection: close'
+       BYTE 13,10,13,10,0
+       EVEN

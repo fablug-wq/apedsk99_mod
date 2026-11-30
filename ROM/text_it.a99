@@ -1,8 +1,8 @@
 * text_it.a99 - APEDSK TERMINAL: testi della lista delle BBS e delle opzioni in
 * italiano (-D ITALIAN); il popup e i tasti della lista sono in inglese (menu.a99)
-MTITLE TEXT ' APEDSK TERMINAL 1.1'
+MTITLE TEXT ' APEDSK TERMINAL 1.2'
        BYTE 0
-MTITLO TEXT ' APEDSK TERMINAL 1.1 '
+MTITLO TEXT ' APEDSK TERMINAL 1.2 '
        BYTE >FA
        TEXT ' OPZIONI'
        BYTE 0

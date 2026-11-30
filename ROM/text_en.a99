@@ -1,8 +1,8 @@
 * text_en.a99 - APEDSK TERMINAL: texts of the BBS list and the options in English
 * (the default); the popup and the keys of the list are in English in menu.a99
-MTITLE TEXT ' APEDSK TERMINAL 1.1'
+MTITLE TEXT ' APEDSK TERMINAL 1.2'
        BYTE 0
-MTITLO TEXT ' APEDSK TERMINAL 1.1 '
+MTITLO TEXT ' APEDSK TERMINAL 1.2 '
        BYTE >FA
        TEXT ' OPTIONS'
        BYTE 0

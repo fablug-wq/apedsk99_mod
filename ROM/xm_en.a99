@@ -21,4 +21,18 @@ MXBADN TEXT ' The name: DSKn.NAME. Any key.'
        BYTE 0
 MXPROT TEXT ' X=XMODEM K=XMODEM-1K Y=YMODEM'
        BYTE 0
+MHSAVE TEXT ' SAVE TO:'
+       BYTE 0
+MHBAD  TEXT ' Not a good URL. Any key.'
+       BYTE 0
+MHSSL  TEXT ' https: not possible here. Any key.'
+       BYTE 0
+MHCONN TEXT ' Connecting...'
+       BYTE 0
+MHNOC  TEXT ' No connection. Any key.'
+       BYTE 0
+MHDSK  TEXT ' A disk image: over the whole disk? Y/N'
+       BYTE 0
+MHBIG  TEXT ' Too big for that disk. Any key.'
+       BYTE 0
        EVEN
