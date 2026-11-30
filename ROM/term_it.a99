@@ -1,10 +1,17 @@
 * term_it.a99 - APEDSK TERMINAL: testi del terminale in italiano (-D ITALIAN)
 HANGK  EQU  'H'                       * the key that hangs up in the session menu
+PRINTK EQU  'P'                       * PRINT SCREEN in the session menu
 YESK   EQU  'S'
 MCLOSD TEXT ' Chiusa dalla BBS. Un tasto per uscire.'
        BYTE 0
 MBAD   TEXT ' Risposta non valida dal firmware.'
        BYTE 0
-MMENU  TEXT ' H=RIAGGANCIA D=SCARICA U=CARICA'
+MMENU  TEXT ' H=RIAGG. D=SCARICA U=CARICA P=STAMPA'
+       BYTE 0
+MPSFN  TEXT ' FILE:'
+       BYTE 0
+MPSOK  TEXT ' Salvato. Un tasto.'
+       BYTE 0
+MPSERR TEXT ' Non salvato (disco? nome?). Un tasto.'
        BYTE 0
        EVEN

@@ -32,9 +32,11 @@ MFWOLD TEXT 'this APEDSK99 firmware has no terminal'
        BYTE 0
 MNOAPE TEXT 'APEDSK99 does not answer.'
        BYTE 0
-MFW2   TEXT 'It needs the firmware of the branch'
+MNOCRD TEXT 'APEDSK99 is not in the expansion box.'
        BYTE 0
-MFW3   TEXT 'bbs-terminal (commands >70->73).'
+MFW2   TEXT 'It needs APEDSK99 with the firmware'
+       BYTE 0
+MFW3   TEXT 'APEDSK99_012n (commands >70->73).'
        BYTE 0
 MLOAD  TEXT 'LOAD:'
        BYTE 0

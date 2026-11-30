@@ -32,9 +32,11 @@ MFWOLD TEXT 'il firmware APEDSK99 non ha i comandi'
        BYTE 0
 MNOAPE TEXT 'APEDSK99 non risponde.'
        BYTE 0
-MFW2   TEXT 'Serve il firmware del branch'
+MNOCRD TEXT 'Manca APEDSK99 nel box di espansione.'
        BYTE 0
-MFW3   TEXT 'bbs-terminal (comandi >70->73).'
+MFW2   TEXT 'Serve APEDSK99 con il firmware'
+       BYTE 0
+MFW3   TEXT 'APEDSK99_012n (comandi >70->73).'
        BYTE 0
 MLOAD  TEXT 'FILE:'
        BYTE 0

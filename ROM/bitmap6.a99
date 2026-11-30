@@ -662,3 +662,131 @@ BW61   MOV  R5,R3
        JL   BW61
        MOV  *R10+,R11
        B    *R11
+
+********************************************************************************
+* PRINT SCREEN (called by PRSCR of bank 1): a row of the screen as ASCII
+********************************************************************************
+* row R5 of the BBS rows -> RECBUF, R0 = its length without the spaces at the
+* end. From where each mode keeps its characters: Viewdata the page (VDBUF),
+* 40x27 / 40x25 COL the shadow, 64 columns SH64, the text modes the VDP name
+* table (at 0, ROWB bytes a row). ANSI through T437 (T40 in 40-column text,
+* where the inverse codes stand for their letters), PETSCII through TPET.
+SCRLN  DECT R10
+       MOV  R11,*R10
+       MOV  @TYPEM,R0
+       CI   R0,2
+       JEQ  SLVD
+       MOV  @COLS,R2                  * R2: the columns
+       MOV  @COLM,R0
+       CI   R0,4
+       JL   SL1
+       LI   R1,40                     * 40 x 27, 40 x 25: the shadow
+       MPY  R5,R1
+       MOV  R2,R1
+       AI   R1,SHADOW
+       LI   R2,40
+       JMP  SL3
+SL1    CI   R0,1
+       JNE  SL2
+       MOV  R5,R1                     * 64 columns: SH64
+       SLA  R1,6
+       AI   R1,SH64
+       JMP  SL3
+SL2    MOV  R5,R3                     * the VDP
+       MPY  @ROWB,R3
+       MOV  R4,R0
+       LI   R1,RECBUF
+       MOV  R2,R6
+       BL   @VMBR
+       MOV  R6,R2
+       LI   R1,RECBUF
+SL3    LI   R3,RECBUF                 * R1 -> RECBUF, made ASCII
+       LI   R6,T437
+       MOV  @COLM,R0
+       JNE  SL4
+       LI   R6,T40
+SL4    MOVB *R1+,R0
+       SRL  R0,8
+       MOV  @TYPEM,R4
+       JNE  SL5
+       A    R6,R0                     * ANSI
+       MOVB *R0,*R3+
+       JMP  SL8
+SL5    ANDI R0,>7F                    * PETSCII: reverse is +128
+       MOV  @PLOWER,R4
+       JEQ  SL7
+       CI   R0,1                      * the lower-case set: a-z 1-26, A-Z 65-90
+       JL   SL7
+       CI   R0,26
+       JH   SL6
+       AI   R0,'a'-1
+       JMP  SL7A
+SL6    CI   R0,65
+       JL   SL7
+       CI   R0,90
+       JLE  SL7A
+SL7    MOV  R0,R4
+       MOVB @TPET(R4),*R3+
+       JMP  SL8
+SL7A   SWPB R0
+       MOVB R0,*R3+
+SL8    DEC  R2
+       JNE  SL4
+       JMP  SLEND
+* Viewdata: attributes (0-31) a space; after a graphics colour (>11->17) the
+* mosaics a #, until an alpha colour (1-7); >7F a #
+SLVD   LI   R1,40
+       MPY  R5,R1
+       MOV  R2,R1
+       AI   R1,VDBUF
+       LI   R3,RECBUF
+       LI   R2,40
+       CLR  R6                        * R6: graphics
+SV1    MOVB *R1+,R0
+       SRL  R0,8
+       CI   R0,32
+       JHE  SV4
+       CI   R0,>11
+       JL   SV2
+       CI   R0,>17
+       JH   SV3
+       SETO R6
+       JMP  SV3
+SV2    CI   R0,1
+       JL   SV3
+       CI   R0,7
+       JH   SV3
+       CLR  R6
+SV3    LI   R0,' '
+       JMP  SV6
+SV4    MOV  R6,R6
+       JEQ  SV5
+       CI   R0,>40                    * capitals show through the mosaics
+       JL   SV4A
+       CI   R0,>60
+       JL   SV5
+SV4A   CI   R0,>20
+       JEQ  SV6
+       LI   R0,'#'
+       JMP  SV6
+SV5    CI   R0,>7F
+       JNE  SV6
+       LI   R0,'#'
+SV6    SWPB R0
+       MOVB R0,*R3+
+       DEC  R2
+       JNE  SV1
+SLEND  LI   R0,>2000                  * the spaces at the end off
+SE1    CI   R3,RECBUF
+       JEQ  SE2
+       DEC  R3
+       CB   *R3,R0
+       JEQ  SE1
+       INC  R3
+SE2    MOV  R3,R0
+       AI   R0,-RECBUF
+       MOV  *R10+,R11
+       B    *R11
+
+       COPY "scrtab.a99"
+       EVEN

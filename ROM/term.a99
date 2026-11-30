@@ -7,6 +7,12 @@
 * terminal
 ********************************************************************************
 TERM   LI   R10,STACK
+       LI   R0,SH64                   * SH64: spaces
+       LI   R1,>2020
+       LI   R2,768
+TI00   MOV  R1,*R0+
+       DEC  R2
+       JNE  TI00
        CLR  @ROW
        CLR  @COL
        CLR  @SROW
@@ -471,9 +477,13 @@ TM1    CI   R0,'D'
        DATA XDOWN
        JMP  TM2
 TM1U   CI   R0,'U'
-       JNE  TM2
+       JNE  TM1P
        BL   @FAR2
        DATA XUP
+       JMP  TM2
+TM1P   CI   R0,PRINTK
+       JNE  TM2
+       BL   @PRSCR
 TM2    MOV  @SSTAT,R0                 * the status row back, or the row blank
        JNE  TM3
        BL   @ATNORM
@@ -485,6 +495,99 @@ TM3    BL   @STATUS
        CLR  R0
 TM9    MOV  *R10+,R11
        B    *R11
+
+* PRINT SCREEN: the BBS rows into a DIS/VAR 80 file, one record a row (the
+* spaces at the end off), ASCII (SCRLN, bank 3); the name on the status row,
+* SNAME the last one (DSK1.SCREEN at first; PIO prints)
+PRSCR  DECT R10
+       MOV  R11,*R10
+       BL   @ATNORM
+       LI   R1,MPSFN
+       BL   @SRMSG
+       LI   R0,SNAME
+       MOVB *R0+,R5
+       SRL  R5,8
+       MOV  R5,R2
+       LI   R1,NAME
+PSC1   MOVB *R0+,*R1+
+       DEC  R2
+       JGT  PSC1
+       LI   R6,7
+       LI   R4,30
+       BL   @FAR2
+       DATA XLINE
+       MOV  R1,R1
+       JNE  PS99
+       MOV  R0,R5
+       JEQ  PS99
+       SWPB R5                        * NAME -> SNAME and PNAME
+       MOVB R5,@SNAME
+       MOVB R5,@PNAME
+       SWPB R5
+       LI   R1,NAME
+       LI   R2,SNAME+1
+       LI   R3,PNAME+1
+PS2    MOVB *R1+,R0                   * in capitals
+       CB   R0,@PSLA
+       JL   PS2A
+       CB   R0,@PSLZ
+       JH   PS2A
+       AI   R0,->2000
+PS2A   MOVB R0,*R2+
+       MOVB R0,*R3+
+       DEC  R5
+       JNE  PS2
+       LI   R1,>0012                  * OPEN: output, DISPLAY VARIABLE 80
+       LI   R2,80
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  PS8
+       MOV  @ROWS,R7                  * R7: the rows (Viewdata: 24)
+       MOV  @TYPEM,R0
+       CI   R0,2
+       JNE  PS3
+       LI   R7,24
+PS3    CLR  R5
+PS4    DECT R10
+       MOV  R5,*R10
+       BL   @FAR3
+       DATA SCRLN
+       MOV  R0,R2
+       MOV  R0,R6
+       JEQ  PS5
+       LI   R0,VBUF
+       LI   R1,RECBUF
+       BL   @VMBW
+PS5    LI   R0,PAB+5                  * the length, WRITE
+       SWPB R6
+       MOV  R6,R1
+       BL   @VSBW
+       LI   R1,>0300
+       BL   @PABOP
+       MOV  *R10+,R5
+       MOV  R0,R0
+       JNE  PS7
+       INC  R5
+       C    R5,R7
+       JL   PS4
+       LI   R1,>0100                  * CLOSE
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  PS8
+       LI   R1,MPSOK
+       JMP  PS9
+PS7    LI   R1,>0100
+       BL   @PABOP
+PS8    LI   R1,MPSERR
+PS9    BL   @SRMSG
+       BL   @WKEY
+PS99   BL   @ATREST
+       MOV  *R10+,R11
+       B    *R11
+PSLA   TEXT 'az'
+PSLZ   EQU  PSLA+1
 
 * the status row: host, ANSI COLSxROWS, time, FCTN-9 (columns from STP)
 STATUS MOV  @SSTAT,R0
@@ -1081,7 +1184,20 @@ BR1    MOV  @COLM,R0                  * 40 x 27: bank 3
        DATA B6CLR
        MOV  *R10+,R11
        B    *R11
-BR2    MOV  R5,R3
+BR2    DEC  R0                        * 64 columns: those rows of SH64 spaces
+       JNE  BR2A
+       MOV  R5,R0
+       C    R0,@ROWS
+       JHE  BR2A
+       SLA  R0,6
+       AI   R0,SH64
+       MOV  R2,R1
+       SLA  R1,5
+       LI   R3,>2020
+BR2B   MOV  R3,*R0+
+       DEC  R1
+       JNE  BR2B
+BR2A   MOV  R5,R3
        MPY  @ROWB,R3
        MOV  R4,R0
        MOV  R2,R3
@@ -1190,7 +1306,16 @@ SCROLL DECT R10
        DATA B6SCRL
        MOV  *R10+,R11
        B    *R11
-SC0    CLR  R6
+SC0    DEC  R0                        * 64 columns: SH64 one row up
+       JNE  SC0A
+       LI   R1,SH64
+       MOV  @ROWS,R2
+       DEC  R2
+       SLA  R2,5
+SC0B   MOV  @64(R1),*R1+
+       DEC  R2
+       JNE  SC0B
+SC0A   CLR  R6
        BL   @SCRL1
        MOV  @COLM,R0
        CI   R0,2
@@ -1296,7 +1421,15 @@ PT41   MOV  R5,R3
 * bitmap: the cell is a nibble of the 8 bytes at row * 256 + (column / 2) * 8
 BPUT   DECT R10
        MOV  R11,*R10
-       MOV  R1,R3
+       C    R5,@ROWS                  * the code in SH64 (PRINT SCREEN)
+       JHE  BPUT0
+       MOV  R5,R3
+       SLA  R3,6
+       A    R6,R3
+       SWPB R1
+       MOVB R1,@SH64(R3)
+       SWPB R1
+BPUT0  MOV  R1,R3
        ANDI R3,>00FF
        SLA  R3,3
        AI   R3,FONT64

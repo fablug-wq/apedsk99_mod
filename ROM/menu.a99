@@ -53,9 +53,18 @@ SA1    MOVB *R0+,*R1+
 SA2    MOVB *R0+,*R1+
        DEC  R2
        JNE  SA2
+       LI   R0,DEFSN                  * PRINT SCREEN: DSK1.SCREEN
+       LI   R1,SNAME
+       LI   R2,12
+SA2B   MOVB *R0+,*R1+
+       DEC  R2
+       JNE  SA2B
        BL   @SETCOL
-       BL   @FWCHK
+       BL   @APECHK                   * APEDSK99 in the box?
        MOV  @FWOK,R0
+       JNE  SA3
+       BL   @FWCHK
+SA3    MOV  @FWOK,R0
        JEQ  BOOKSC
        B    @FWERR
 
@@ -1070,6 +1079,9 @@ FWERR  BL   @CLS
        DEC  R2
        JEQ  FE1
        LI   R1,MNOAPE
+       DEC  R2
+       JEQ  FE1
+       LI   R1,MNOCRD
 FE1    BL   @PRZ
 FE2    BL   @KEY
        MOV  R0,R0
@@ -1088,6 +1100,39 @@ CN1    MOVB *R1+,*R2+
        B    @NETCMD
 
 * firmware check: CLOSE, then RECV with the >FE sentinel in CALLBF[0]
+* a card (CRU >1000->1F00) whose DSR has the subprogram MDSK (both APEDSK99
+* DSRs): FWOK = 0, else 3 (nothing is written to the card then)
+APECHK LI   R12,>1000
+AK1    SBO  0
+       CB   @>4000,@HAA
+       JNE  AK5
+       MOV  @>400A,R2                 * the subprograms
+AK2    MOV  R2,R2
+       JEQ  AK5
+       MOV  R2,R1
+       AI   R1,4
+       LI   R3,AKNAME                 * length 4, MDSK
+       LI   R4,5
+AK3    CB   *R1+,*R3+
+       JNE  AK4
+       DEC  R4
+       JNE  AK3
+       SBZ  0
+       CLR  @FWOK
+       B    *R11
+AK4    MOV  *R2,R2
+       JMP  AK2
+AK5    SBZ  0
+       AI   R12,>0100
+       CI   R12,>2000
+       JL   AK1
+       LI   R0,3
+       MOV  R0,@FWOK
+       B    *R11
+AKNAME BYTE 4
+       TEXT 'MDSK'
+       EVEN
+
 FWCHK  LI   R0,>D000
        MOVB R0,@WCOMND
        LI   R0,>7300
@@ -1480,6 +1525,8 @@ DEFFN  BYTE 11
 DEFFNE
 DEFXN  BYTE 5
        TEXT 'DSK1.'
+DEFSN  BYTE 11
+       TEXT 'DSK1.SCREEN'
        EVEN
 
 * the popup: text fields (offset, length), fields of choices (highest value,

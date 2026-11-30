@@ -262,6 +262,16 @@ def put_list(rig, lines):
                            "-a", src, "-n", "APENET", "-f", "DIS/VAR80"])
 
 
+def ti_text(rig, name):
+    """the records of a DIS/VAR file on DSK1 (xdm99), as a list of strings"""
+    xdm = os.path.join(os.environ.get("XDT99", ""), "xdm99.py")
+    out = os.path.join(rig.dir, name.lower() + ".txt")
+    subprocess.check_call([sys.executable, xdm, os.path.join(rig.sd, "DISKS", "_APEDSK1.DSK"),
+                           "-e", name, "-o", out])
+    with open(out, "rb") as f:
+        return f.read().decode("latin-1").split("\n")[:-1]
+
+
 def disk1(rig):
     with open(os.path.join(rig.sd, "DISKS", "_APEDSK1.DSK"), "rb") as f:
         return f.read()
@@ -623,10 +633,10 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "9")
 
     def test_scroll(self):
-        """a file of 1.0 (options line, name|host:port) and of 1.1 with settings; 25
+        """a file of 1.0 (options line, name|host:port) and of 1.1 with settings; 50
         entries at most, 15 on the screen, the list scrolls"""
         lines = ["#P1S1E0N0C0A1", "Old one|old.example.org:2323", "No port|noport.example.org"]
-        lines += ["BBS %02d|bbs%02d.example.net:23|TP C80 E2 N1 P1 S1" % (i, i) for i in range(3, 30)]
+        lines += ["BBS %02d|bbs%02d.example.net:23|TP C80 E2 N1 P1 S1" % (i, i) for i in range(3, 55)]
         put_list(self.rig, lines)
         with self.machine() as m:
             self.load_file(m)
@@ -636,24 +646,24 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[4][:9], "  No port")
             self.assertEqual(r[4][18:].rstrip(), "noport.example.org")
             self.assertEqual(r[17][:9], "  BBS 15 ")
-            self.assertEqual(r[18][34:], "1/25")                       # 25 kept
+            self.assertEqual(r[18][34:], "1/50")                       # 50 kept
             self.assertEqual(m.vregs()[7], 0xF4)                       # the old options: ignored
             for _ in range(16):
                 m.press("FCTN", "X")
             r = rows(m)
             self.assertEqual(r[17][:9], " >BBS 17 ")                   # the 17th entry, at the bottom
             self.assertEqual(r[3][:9], "  BBS 03 ")
-            self.assertEqual(r[18][34:], "17/25")
-            for _ in range(10):
+            self.assertEqual(r[18][34:], "17/50")
+            for _ in range(35):
                 m.press("FCTN", "X")
-            self.assertEqual(rows(m)[17][:9], " >BBS 25 ")             # the last one: it stops
-            self.assertEqual(rows(m)[18][34:], "25/25")
+            self.assertEqual(rows(m)[17][:9], " >BBS 50 ")             # the last one: it stops
+            self.assertEqual(rows(m)[18][34:], "50/50")
             for _ in range(15):
                 m.press("FCTN", "E")
-            self.assertEqual(rows(m)[3][:9], " >BBS 10 ")              # up: it scrolls back
+            self.assertEqual(rows(m)[3][:9], " >BBS 35 ")              # up: it scrolls back
             popup(m, entry=True, host=None, port=None)                 # the settings read
             r = rows(m)
-            self.assertIn("Host ..... bbs10.example.net", r[6])
+            self.assertIn("Host ..... bbs35.example.net", r[6])
             self.assertIn("< PETSCII >", r[8])
             self.assertIn("< 40x24 >", r[9])                           # PETSCII: no 80
             self.assertIn("< NO >", r[10])
@@ -880,6 +890,77 @@ class TestRom(unittest.TestCase):
                 m.press("FCTN", "=")
                 m.frames(120)
                 self.assertEqual(m.screenshot(), title)
+
+    def print_screen(self, m, wait=wait_for, name=None):
+        """F9 P: the screen to DSK1.SCREEN (or name)"""
+        m.press("FCTN", "9")
+        wait(m, "P=PRINT")
+        m.type("P")
+        wait(m, "FILE:")
+        if name:
+            for _ in range(12):
+                m.press("FCTN", "S")
+            m.type(name)
+        m.type("\r")
+        wait(m, "Saved.")
+        m.type(" ")
+
+    def test_print_screen(self):
+        """F9 P: the BBS rows as ASCII in a DIS/VAR 80 file, the spaces at the end
+        off: ANSI in text mode and in 64 columns, PETSCII in 40x27, Viewdata"""
+        with self.machine() as m:
+            self.connect(m)
+            m.type("ANSI\r")
+            wait_for(m, "ANSI DONE")
+            r = rows(m)
+            self.print_screen(m)
+            f = ti_text(self.rig, "SCREEN")
+            self.assertEqual(len(f), 23)
+            self.assertEqual(f[0], "ANSI TEST")
+            self.assertEqual(f[9], "LINEA")
+            self.assertEqual(f[15][:5], "+---+")                       # CP437 box drawing
+            self.assertEqual(f[13][:11], "CPR ^[12;3R")
+            self.assertEqual(f[19][19], "Z")
+            self.assertIn("F9 MENU", rows(m)[23])                      # the status row back
+            hang_up(m)
+            call(m, choices={F_COLS: 1})                              # 64 columns
+            wait64(m, "READY")
+            m.type("ANSI\r")
+            wait64(m, "ANSI DONE")
+            r = rows64(m)
+            self.print_screen(m, wait64, "DSK1.SCR64")
+            f = ti_text(self.rig, "SCR64")
+            self.assertEqual(f[0], "ANSI TEST")
+            self.assertEqual(f[9], "LINEA")
+            self.assertEqual(f[13][:11], "CPR ^[12;3R")
+            hang_up(m, wait64)
+            call(m, port=tc.RAW_PORT, choices={F_TYPE: 1, F_COLS: 1})   # PETSCII 40x27
+            wait27(m, "RAW READY", pet=True)
+            m.type("PETSCII\r")
+            wait27(m, "PETSCII DONE", pet=True)
+            r = rows27(m, pet=True)
+            self.print_screen(m, lambda m, t: wait27(m, t.upper(), pet=True), "DSK1.SCRPET")
+            f = ti_text(self.rig, "SCRPET")
+            self.assertEqual(len(f), 25)
+            self.assertEqual(f[0], "PETSCII TEST")
+            self.assertEqual(f[2][:4], "REVN")                         # reverse: the letters
+            hang_up(m, lambda m, t: wait27(m, t, pet=True))
+
+    def test_print_viewdata(self):
+        """F9 P on a Viewdata page: attributes and mosaics made into spaces and #"""
+        with self.machine() as m:
+            call(m, choices={F_TYPE: 2})
+            wait_vd(m, "READY")
+            m.type("VIEWDATA")
+            m.press("CTRL", "M")
+            wait_vd(m, "VIEWDATA DONE")
+            self.print_screen(m, lambda m, t: wait_vd(m, t), "DSK1.SCRVD")
+            f = ti_text(self.rig, "SCRVD")
+            self.assertEqual(len(f), 24)
+            self.assertEqual(f[0], "VIEWDATA TEST")
+            self.assertEqual(f[1], " RED")
+            self.assertEqual(f[2][:5], " ##A#")                        # mosaics, a capital through
+            self.assertEqual(f[4], "   BG")
 
     def test_italian(self):
         """the Italian ROM (-D ITALIAN): same code, other texts; the popup and the keys
@@ -1206,6 +1287,13 @@ class TestRom(unittest.TestCase):
                 m.menu(2)
                 wait_for(m, "has no terminal", 300)
 
+
+    def test_no_apedsk(self):
+        """no APEDSK99 in the box: a message, the card never touched, any key back"""
+        with th.Machine(ROM, disk="NONE", cards=[]) as m:
+            m.menu(2)
+            wait_for(m, "APEDSK99 is not in the expansion box.", 300)
+            self.assertIn("APEDSK99_012n", rows(m)[9])
 
 if __name__ == "__main__":
     unittest.main()

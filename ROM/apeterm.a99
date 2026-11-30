@@ -146,6 +146,9 @@ FNAME  EQU  V+>830                    * the address book file: length, name (40)
 PNAME  EQU  V+>860                    * the name in the PAB: length, name (40)
 XNAME  EQU  V+>890                    * the transfer's file: length, name (40)
 XV     EQU  V+>8C0                    * XMODEM variables (xmodem.a99)
+SNAME  EQU  V+>AB0                    * PRINT SCREEN's file: length, name (40)
+BOOK   EQU  >3000                     * the BBS list: MAXN entries of ESIZE bytes
+*                                       (3,200, up to >3C7F; the stack below >3FF0)
 STACK  EQU  >3FF0
 
 * --- high memory
@@ -153,14 +156,14 @@ FONT64 EQU  >A000                     * 64-column font, copied from bank 2
 XBUF   EQU  >A800                     * an XMODEM block (1024)
 SECBUF EQU  >AC00                     * a sector (256)
 TIHDR  EQU  >AD00                     * a TIFILES header (128)
-BOOK   EQU  >B000                     * the BBS list: MAXN entries of ESIZE bytes
+SH64   EQU  >B000                     * 64 columns: the code of each cell (1536)
 FONTSV EQU  >B800                     * PETSCII / Viewdata: the menus' font (2K)
 VDBUF  EQU  >C000                     * Viewdata: the page as received (960)
 VDDIRT EQU  >C3C0                     * Viewdata: a byte per row to draw again (24)
 SHADOW EQU  >C000                     * 40x27 bitmap: the code of each cell (1080)
 
 * --- an entry of the BBS list (strings end with 0)
-MAXN   EQU  25
+MAXN   EQU  50
 ESIZE  EQU  64
 E.NAME EQU  0                         * 15 characters
 E.HOST EQU  16                        * 25
