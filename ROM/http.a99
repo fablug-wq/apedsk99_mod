@@ -5,17 +5,14 @@
 * host[:port][/path], 80 by default. GET path HTTP/1.0 through the network
 * commands (raw TCP); after the status line (200 expected) and the headers,
 * the body until the server closes. It is saved as a download is (XSTORE: a
-* TIFILES file keeps its type, any other is DIS/FIX 128); a disk image (a
-* name ending in .DSK, "DSK" at bytes 13-15 of sector 0) can instead be
-* written over a whole disk, sector by sector (subprogram >10), if that disk
-* has as many sectors.
+* TIFILES file keeps its type, any other is DIS/FIX 128), a single file on a
+* disk. A disk image (a name ending in .DSK, "DSK" at bytes 13-15 of sector
+* 0) is not saved: the ROM says so.
 ********************************************************************************
 HURL   EQU  >B600                     * the URL: length, 76 characters
 HHOST  EQU  >B650                     * CONNECT's host:port, 0 (64)
 HPATH  EQU  XV+54                     * where the path starts in HURL
 HHLEN  EQU  XV+56                     * the host's length (with the port)
-HDSK   EQU  XV+58                     * the body goes to a whole disk
-HSN    EQU  XV+60                     * its next sector
 HEND   EQU  XV+62                     * the server has closed
 HCA    EQU  XV+64                     * bytes in the first 128 of the body
 HCB    EQU  XV+66                     * in the next 128
@@ -275,7 +272,6 @@ HG4A
        CLR  @XL3
        CLR  @XSB
        CLR  @XSEC
-       CLR  @HDSK
        CLR  @HEND
        LI   R4,XBUF                   * the first 256 bytes: a disk image?
        BL   @HREAD
@@ -287,15 +283,11 @@ HG4A
        MOV  R0,R0
        JNE  HGSTOP
        MOV  R2,@HCB
-       BL   @HISDSK
+       BL   @HISDSK                   * a disk image: not saved
        MOV  R0,R0
        JEQ  HG6
-       BL   @HDISK                    * over the whole disk?
-       MOV  R0,R0
-       JEQ  HG6
-       CI   R0,1
-       JEQ  HG7
-       B    @HG98
+       LI   R1,MHDSK
+       B    @HGMSG
 HG6    LI   R0,128                    * to the file, 128 bytes at a time
        MOV  R0,@XN
        MOV  @HCA,R0
@@ -323,22 +315,6 @@ HG6B   BL   @HSTORE
        MOV  R2,R2
        JEQ  HGOK
        JMP  HG6B
-HG7    BL   @HDSKW                    * to the disk: 256 bytes a sector
-       MOV  R0,R0
-       JNE  HGDSK
-       MOV  @HEND,R0
-       JNE  HGOK
-       LI   R4,XBUF
-       BL   @HREAD
-       MOV  R0,R0
-       JNE  HGSTOP
-       MOV  R2,R2
-       JEQ  HGOK
-       LI   R4,XBUF+128
-       BL   @HREAD
-       MOV  R0,R0
-       JNE  HGSTOP
-       JMP  HG7
 HGOK   BL   @XFINR
        MOV  R0,R0
        JNE  HGDSK
@@ -489,74 +465,6 @@ HI3    CB   *R0+,*R1+
        LI   R0,1
        B    *R11
 HI8    CLR  R0
-       B    *R11
-
-* a disk image: write it over all of DSKn (XDRV)? Its sectors (bytes 10-11)
-* must fit that disk's -> R0 = 1 yes (the disk), 0 no (a file), 2 stop
-* (the message shown)
-HDISK  DECT R10
-       MOV  R11,*R10
-       LI   R1,MHDSK
-       BL   @XYN
-       MOV  R0,R0
-       JEQ  HD9
-       CLR  R0                        * the disk's sector 0
-       LI   R1,1
-       BL   @HSECIO
-       MOV  R0,R0
-       JNE  HD8
-       LI   R0,SECVDP+10
-       BL   @VRA
-       MOVB @VDPRD,R1
-       MOVB @VDPRD,@WS+3
-       C    @XBUF+10,R1
-       JH   HD7
-       SETO @HDSK
-       CLR  @HSN
-       LI   R0,1
-       JMP  HD9
-HD7    LI   R1,MHBIG
-       JMP  HD8A
-HD8    LI   R1,MXDSK
-HD8A   BL   @FAR1
-       DATA SRMSG
-       BL   @WKEY
-       LI   R0,2
-HD9    MOV  *R10+,R11
-       B    *R11
-
-* XBUF (256) -> sector HSN of DSKn -> R0 = error
-HDSKW  DECT R10
-       MOV  R11,*R10
-       LI   R0,SECVDP
-       LI   R1,XBUF
-       LI   R2,256
-       BL   @VMBW
-       MOV  @HSN,R0
-       CLR  R1
-       BL   @HSECIO
-       INC  @HSN
-       INC  @XCNT
-       DECT R10
-       MOV  R0,*R10
-       BL   @XPROG
-       MOV  *R10+,R0
-       MOV  *R10+,R11
-       B    *R11
-
-* sector R0 of drive XDRV, at SECVDP: R1 = 0 write, 1 read -> R0 = error
-* (subprogram >10)
-HSECIO DECT R10
-       MOV  R11,*R10
-       MOVB @XDRV+1,@>834C
-       SWPB R1
-       MOVB R1,@>834D
-       LI   R1,SECVDP
-       MOV  R1,@>834E
-       MOV  R0,@>8350
-       LI   R1,>1000
-       BL   @SUBLNK
-       MOV  *R10+,R11
        B    *R11
 
 HSCR   DATA 0*40,MHTIT,3*40+1,MHURL,22*40+1,MHKEYS,>FFFF

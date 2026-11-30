@@ -31,8 +31,6 @@ MHCONN TEXT ' Connessione...'
        BYTE 0
 MHNOC  TEXT ' Nessuna connessione. Un tasto.'
        BYTE 0
-MHDSK  TEXT ' Immagine disco: su tutto il disco? S/N'
-       BYTE 0
-MHBIG  TEXT ' Troppo grande per quel disco. Un tasto.'
+MHDSK  TEXT ' Immagine disco: non salvata. Un tasto.'
        BYTE 0
        EVEN

@@ -872,8 +872,8 @@ class TestRom(unittest.TestCase):
 
     def test_http(self):
         """G in the list: HTTP downloads from a server on the PC; a TIFILES file
-        keeps its type, a plain file is DIS/FIX 128, a .DSK image over a whole
-        disk; an answer that is not 200 and https shown"""
+        keeps its type, a plain file is DIS/FIX 128; a .DSK image is not saved;
+        an answer that is not 200 and https shown"""
         web = os.path.join(self.rig.dir, "web")
         os.makedirs(web)
         big = fake_bbs.test_program_big()
@@ -890,7 +890,7 @@ class TestRom(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         xdm = os.path.join(os.environ.get("XDT99", ""), "xdm99.py")
 
-        def get(m, url, name=None, done="Done.", yes=None):
+        def get(m, url, name=None, done="Done."):
             for _ in range(80):
                 m.press("FCTN", "S")
             m.type(url + "\r")
@@ -899,9 +899,6 @@ class TestRom(unittest.TestCase):
                 for _ in range(16):
                     m.press("FCTN", "S")
                 m.type(name + "\r")
-            if yes:
-                wait_for(m, "over the whole disk? Y/N", 1200)
-                m.type(yes, wait=None)
             wait_for(m, done, 3000)
             m.type(" ")
             wait_for(m, "URL (http://")
@@ -920,9 +917,12 @@ class TestRom(unittest.TestCase):
                 cat = subprocess.run([sys.executable, xdm, os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK")],
                                      capture_output=True, text=True).stdout
                 self.assertRegex(cat, r"HELLO\s+\d+\s+DIS/FIX 128")
-                get(m, "127.0.0.1:2380/nettest.dsk", "DSK2.X", yes="Y")
-                with open(image, "rb") as f, open(os.path.join(self.rig.sd, "DISKS", "_APEDSK2.DSK"), "rb") as g:
-                    self.assertEqual(g.read()[:92160], f.read())         # all its sectors on DSK2
+                dsk2 = os.path.join(self.rig.sd, "DISKS", "_APEDSK2.DSK")
+                with open(dsk2, "rb") as g:
+                    before = g.read()
+                get(m, "127.0.0.1:2380/nettest.dsk", "DSK2.X", done="A disk image: not saved.")
+                with open(dsk2, "rb") as g:
+                    self.assertEqual(g.read(), before)                   # DSK2 untouched, no file
                 get(m, "127.0.0.1:2380/none", "DSK1.NONE", done="404")
                 get(m, "https://example.org/x", done="https: not possible")
                 m.press("FCTN", "9")

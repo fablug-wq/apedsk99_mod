@@ -31,8 +31,6 @@ MHCONN TEXT ' Connecting...'
        BYTE 0
 MHNOC  TEXT ' No connection. Any key.'
        BYTE 0
-MHDSK  TEXT ' A disk image: over the whole disk? Y/N'
-       BYTE 0
-MHBIG  TEXT ' Too big for that disk. Any key.'
+MHDSK  TEXT ' A disk image: not saved. Any key.'
        BYTE 0
        EVEN

@@ -252,9 +252,9 @@ FCTN-9 then P in a session: the BBS rows (not the status row) go to a DIS/VAR 80
 - The file name is asked as for a download (`SAVE TO:`, `DSKn.NAME`; there already: `Replace it? Y/N`).
 - The ROM connects with the network commands in raw TCP and sends `GET path HTTP/1.0` with `Host:`, then reads the status line, the headers, and the body until the server closes (`http.a99`, bank 2).
 - The body is saved as an XMODEM download is (the same `XSTORE`): a TIFILES file keeps its type, any other becomes DIS/FIX 128.
-- A **disk image** (a name ending in `.DSK` and `DSK` at bytes 13–15 of its sector 0) can instead go over a whole disk: the ROM asks `A disk image: over the whole disk? Y/N`; Y writes it sector by sector on the drive of the name typed (subprogram >10), so with APEDSK99 the image mounted on that drive in the SD card becomes the one downloaded. It does so only if that disk has at least as many sectors (bytes 10–11 of sector 0); else `Too big for that disk.` N saves it as a file.
+- Only single files, on the mounted disk of the name typed (a disk that is full gives `Disk error.`). A **disk image** (a name ending in `.DSK` and `DSK` at bytes 13–15 of its sector 0) is not saved: `A disk image: not saved.` (A version wrote it over a whole disk, sector by sector; Fabrizio preferred not to touch mounted disks. Saving it as a file in the SD card's folder would take new firmware commands.)
 - Before CONNECT the ROM writes the FD1771's Force Interrupt (>D0) to >5FF8: after a disk call the firmware may still be running the FD1771 command, and the network commands would be skipped. The firmware's CALLST is >FF when all went well.
-- The test serves a TIFILES file, a text file and a disk image from a server on the PC, and checks a 404 and an https URL.
+- The test serves a TIFILES file, a text file and a disk image (refused, the disk unchanged) from a server on the PC, and checks a 404 and an https URL.
 
 ### Speed
 
