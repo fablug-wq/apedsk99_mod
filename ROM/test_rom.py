@@ -1319,6 +1319,11 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[6], "        OK")                       # conceal
             self.assertEqual(m.vram(7 * 40, 5), bytes([0x20, 0xBF, 0xBF, 0xBF, 0x20]))   # hold
             self.assertEqual(r[8], " C1")
+            seen = set()                                               # row 9: FLASH comes and goes
+            for _ in range(24):
+                seen.add(vd_rows(m)[9])
+                m.frames(10)
+            self.assertEqual(seen, {" FLASH STEADY", "       STEADY"})
             self.assertEqual(r[10], "  YX")
             self.assertEqual(r[23], "Z")                               # up from row 0: row 23
             self.assertEqual(p(0x80 + 63), bytes([0xFC] * 8))          # a full mosaic

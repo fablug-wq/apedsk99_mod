@@ -376,6 +376,7 @@ VD1A
        CLR  @VSEP
        CLR  @VHOLD
        CLR  @VCONC
+       CLR  @VFL
        LI   R0,>2000
        MOV  R0,@VHELD
 VD2    CLR  R1
@@ -407,7 +408,10 @@ VD4A   BL   @VDOUT
 VD4C   CLR  @VMOS
        CLR  @VCONC
        JMP  VD7
-VD4B   CI   R1,>10
+VD4B   CI   R1,8                      * Flash: from the next position
+       JNE  VD4G
+       SETO @VFL
+VD4G   CI   R1,>10
        JL   VD7
        CI   R1,>17
        JH   VD4D
@@ -444,9 +448,13 @@ VD5A   MOV  R1,R0
        AI   R0,>40
 VD5B   SWPB R0
        MOV  R0,@VHELD
-VD6    MOV  @VCONC,R2
+VD6    MOV  @VCONC,R2                 * concealed, or flashing and hidden now:
+       JNE  VD6B                      * a space
+       MOV  @VFL,R2
        JEQ  VD6A
-       LI   R0,>2000
+       MOV  @VBLNK,R2
+       JEQ  VD6A
+VD6B   LI   R0,>2000
 VD6A   BL   @VDOUT
 VD7    CI   R3,SCRBUF+40
        JL   VD2
@@ -478,7 +486,10 @@ VDOUT  MOVB R0,*R3
        INC  R3
        B    *R11
 * the attributes that act at their own position
-VDSETA DATA >18,VSCONC,>19,VSCONT,>1A,VSSEP,>1C,VSBLK,>1D,VSNEWB,>1E,VSHOLD,0
+VDSETA DATA >09,VSSTDY,>18,VSCONC,>19,VSCONT,>1A,VSSEP,>1C,VSBLK,>1D,VSNEWB
+       DATA >1E,VSHOLD,0
+VSSTDY CLR  @VFL                      * Steady
+       B    *R11
 VSCONC SETO @VCONC
        B    *R11
 VSCONT CLR  @VSEP

@@ -29,6 +29,7 @@ TI00   MOV  R1,*R0+
        CLR  @PLOWER
        CLR  @VDESC
        CLR  @CURVIS
+       CLR  @VBLNK
        BL   @SGR0
        MOV  @PALV,@DEFATR
        MOV  @STATL,@SSTAT
@@ -674,12 +675,49 @@ CLOCK  MOVB @VDPSTA,R0
        B    *R11
 CK1    INC  @FRM
        MOV  @FRM,R0
+       CI   R0,30
+       JEQ  VBLINK
        CI   R0,60
        JHE  CK2
        B    *R11
 CK2    CLR  @FRM
        INC  @SECS
-       B    @STTIME
+       DECT R10
+       MOV  R11,*R10
+       BL   @VBLINK
+       BL   @STTIME
+       MOV  *R10+,R11
+       B    *R11
+
+* Viewdata, every half second: flashing text shown or hidden; the rows with
+* a Flash attribute (>08) drawn again
+VBLINK MOV  @TYPEM,R0
+       CI   R0,2
+       JNE  VK9
+       INV  @VBLNK
+       LI   R1,VDBUF
+       CLR  R2                        * the row
+       CLR  R4                        * some row marked
+VK1    LI   R3,40
+VK2    CB   *R1+,@B08V
+       JNE  VK3
+       MOVB @B08V,@VDDIRT(R2)
+       SETO R4
+VK3    DEC  R3
+       JNE  VK2
+       INC  R2
+       CI   R2,24
+       JL   VK1
+       MOV  R4,R4
+       JEQ  VK9
+       DECT R10
+       MOV  R11,*R10
+       BL   @CUROFF
+       MOV  *R10+,R11
+       B    @VDDRAW
+VK9    B    *R11
+B08V   BYTE >08
+       EVEN
 
 ********************************************************************************
 * telnet

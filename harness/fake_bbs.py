@@ -433,6 +433,7 @@ def viewdata_page():
     o += va('X') + b'SECRET' + va('G') + b'OK\r\n'                         # row 6: conceal
     o += va('W') + bytes([0x7F]) + va('^') + va('A') + va('B') + b'\r\n'   # row 7: hold
     o += bytes([0x81]) + b'C1\r\n'                                         # row 8: an 8-bit attribute
+    o += va('H') + b'FLASH' + va('I') + b'STEADY\r\n'                       # row 9: flash, steady
     o += bytes([V_HOME]) + bytes([V_LF] * 10) + bytes([9] * 3) + b'X'      # (10, 3)
     o += bytes([8, 8]) + b'Y'                                              # (10, 2): overwrites
     o += bytes([V_HOME, 11]) + b'Z'                                        # up from row 0: row 23
