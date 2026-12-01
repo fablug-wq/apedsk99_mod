@@ -1,8 +1,9 @@
 ********************************************************************************
 * APEDSK TERMINAL 1.2 - telnet / BBS terminal for the TI-99/4A with APEDSK99
 *
-* 32K cartridge ROM at >6000, four banks of 8K (non-inverted: a write to
-* >6000 + 2 * n selects bank n). Needs the 32K memory expansion and the
+* 64K cartridge ROM at >6000, eight banks of 8K (non-inverted: a write to
+* >6000 + 2 * n selects bank n), two entries in the TI menu: APEDSK TERMINAL
+* and APEDSK COMMANDER (bank 4, cmdr.a99). Needs the 32K memory expansion and the
 * APEDSK99 firmware with the network terminal commands (>70 CONNECT, >71 SEND,
 * >72 RECV, >73 CLOSE: see docs/BBS-terminal.md). Works with any APEDSK99 DSR.
 *
@@ -149,6 +150,8 @@ PNAME  EQU  V+>860                    * the name in the PAB: length, name (40)
 XNAME  EQU  V+>890                    * the transfer's file: length, name (40)
 XV     EQU  V+>8C0                    * XMODEM variables (xmodem.a99)
 SNAME  EQU  V+>AB0                    * PRINT SCREEN's file: length, name (40)
+CMODE  EQU  V+>ADA                    * the menu entry: 0 the terminal, -1 the commander
+CV     EQU  V+>B00                    * the commander's variables (cmdr.a99), up to >2FFF
 BOOK   EQU  >3000                     * the BBS list: MAXN entries of ESIZE bytes
 *                                       (3,200, up to >3C7F; the stack below >3FF0)
 STACK  EQU  >3FF0
@@ -203,16 +206,36 @@ K.BACK EQU  15
        DATA PROGS
        DATA 0
        DATA 0
-PROGS  DATA 0
+* the console lists the chain backwards: 2 FOR APEDSK TERMINAL, 3 FOR APEDSK COMMANDER
+PROGS  DATA PROG2
+       DATA STARTC
+       BYTE 16
+       TEXT 'APEDSK COMMANDER'
+       EVEN
+PROG2  DATA 0
        DATA START
        BYTE 15
        TEXT 'APEDSK TERMINAL'
        EVEN
 
+* both start in bank 0 (the checks of START0); CMODE says where to go next
 START  LIMI 0
        LWPI WS
+       CLR  @CMODE                   * the BBS list
        CLR  @>6000                   * bank 0
        B    @START0
+STARTC LIMI 0
+       LWPI WS
+       SETO @CMODE                   * the commander
+       CLR  @>6000
+       B    @START0
+
+* to the commander (bank 4)
+GOCMD  CLR  @>6008
+       B    @CSTART
+* FCTN+= from any bank: the quit of the BBS list (bank 0)
+GOQUIT CLR  @>6000
+       B    @BKQUIT
 
 * to the terminal (bank 1) and back to the BBS list (bank 0)
 GOTERM CLR  @>6002
@@ -605,5 +628,21 @@ PERIOD TEXT '.'
        BANK 3
        COPY "bitmap6.a99"
        COPY "font64.a99"
+
+* bank 4: APEDSK COMMANDER; banks 5-7 free (only the shared code)
+       BANK 4
+       COPY "cmdr.a99"
+       .ifdef ITALIAN
+       COPY "cmd_it.a99"
+       .else
+       COPY "cmd_en.a99"
+       .endif
+
+       BANK 5
+B5FREE DATA 0
+       BANK 6
+B6FREE DATA 0
+       BANK 7
+B7FREE DATA 0
 
        END

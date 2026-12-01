@@ -1,0 +1,8 @@
+* APEDSK COMMANDER: the texts in Italian (bank 4)
+CMTITL TEXT ' APEDSK COMMANDER'
+       BYTE 0
+CMK1   TEXT 'FCTN-S/D PANNELLO  FCTN-9 TERMINALE'
+       BYTE 0
+CMK2   TEXT 'FCTN+= ESCI'
+       BYTE 0
+       EVEN

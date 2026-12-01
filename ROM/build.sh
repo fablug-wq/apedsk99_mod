@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the 32K cartridge ROM (four 8K banks, non-inverted: the Classic99 /
+# Builds the 64K cartridge ROM (eight 8K banks, non-inverted: the Classic99 /
 # FinalGROM99 / ti99-headless name ends in 8) from apeterm.a99:
 #   build.sh           APETERM8.bin    English
 #   build.sh it [out]  APETERMI8.bin   Italian (-D ITALIAN), or the file out
@@ -32,7 +32,7 @@ python3 - "$W" "$OUT" <<'PY'
 import os, sys
 w, name = sys.argv[1], sys.argv[2]
 out = b""
-for bank in range(4):
+for bank in range(8):
     d = open(os.path.join(w, "r_b%d.bin" % bank), "rb").read()
     assert len(d) <= 8192, "%s bank %d too large: %d bytes" % (name, bank, len(d))
     print("%s bank %d: %d bytes used, %d free" % (os.path.basename(name), bank, len(d), 8192 - len(d)))

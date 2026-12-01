@@ -1,0 +1,8 @@
+* APEDSK COMMANDER: the texts in English (bank 4)
+CMTITL TEXT ' APEDSK COMMANDER'
+       BYTE 0
+CMK1   TEXT 'FCTN-S/D PANEL  FCTN-9 TERMINAL'
+       BYTE 0
+CMK2   TEXT 'FCTN+= QUIT'
+       BYTE 0
+       EVEN

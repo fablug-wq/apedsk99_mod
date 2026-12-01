@@ -1,0 +1,116 @@
+********************************************************************************
+* APEDSK COMMANDER (bank 4): a two-panel file manager for APEDSK99, in the
+* spirit of Norton Commander. The plan of the commands: the project notes
+* (COMMANDER-comandi); this is the skeleton: the screen, the two panels and
+* the keys to move between them, back to the BBS list and quit.
+*
+* Started from the TI menu (STARTC: the checks of START0 in bank 0, then here)
+* or with C from the BBS list. Text mode, 40 columns, the font of VINIT.
+* Labels start with CM (labels are global across the banks).
+********************************************************************************
+CMPAN  EQU  CV+0                      * the active panel: 0 left, 1 right
+
+CSTART LI   R10,STACK
+       CLR  @CMPAN
+CMRDRW BL   @CLS
+       LI   R3,CMSCR
+       BL   @DRAWL
+       BL   @CMFRMS
+CMLOOP BL   @KEY
+       MOV  R0,R0
+       JEQ  CMLOOP
+       LI   R1,CMKEYS
+CML1   MOV  *R1+,R2
+       JEQ  CMLOOP
+       MOV  *R1+,R3
+       C    R0,R2
+       JNE  CML1
+       B    *R3
+CMKEYS DATA K.LEFT,CMLEFT,K.RGHT,CMRGHT,K.BACK,GOBOOK,K.QUIT,GOQUIT,0
+
+* FCTN-S / FCTN-D: the active panel (double frame)
+CMLEFT CLR  @CMPAN
+       JMP  CMSW
+CMRGHT LI   R0,1
+       MOV  R0,@CMPAN
+CMSW   BL   @CMFRMS
+       JMP  CMLOOP
+
+* both frames
+CMFRMS DECT R10
+       MOV  R11,*R10
+       CLR  R4
+       BL   @CMFRM
+       LI   R4,1
+       BL   @CMFRM
+       MOV  *R10+,R11
+       B    *R11
+
+* the frame of panel R4 (0 left, 1 right): rows 3-20, 20 columns, double if
+* it is the active one; its title in the top border (keeps R4)
+CMFRM  DECT R10
+       MOV  R11,*R10
+       LI   R5,CMSGL
+       C    R4,@CMPAN
+       JNE  CMF1
+       LI   R5,CMDBL
+CMF1   CLR  R6                        * R6 = the first column
+       MOV  R4,R4
+       JEQ  CMF2
+       LI   R6,20
+CMF2   LI   R0,3*40                   * top: corner, line, corner
+       A    R6,R0
+       MOVB *R5,R1
+       BL   @VSBW
+       INC  R0
+       MOVB @4(R5),R1
+       LI   R2,18
+       BL   @VFILL
+       LI   R0,3*40+19
+       A    R6,R0
+       MOVB @1(R5),R1
+       BL   @VSBW
+       LI   R7,16                     * the sides, rows 4-19
+       LI   R0,4*40
+       A    R6,R0
+CMF3   MOVB @5(R5),R1
+       BL   @VSBW
+       AI   R0,19
+       BL   @VSBW
+       AI   R0,21
+       DEC  R7
+       JNE  CMF3
+       LI   R0,20*40                  * bottom
+       A    R6,R0
+       MOVB @2(R5),R1
+       BL   @VSBW
+       INC  R0
+       MOVB @4(R5),R1
+       LI   R2,18
+       BL   @VFILL
+       LI   R0,20*40+19
+       A    R6,R0
+       MOVB @3(R5),R1
+       BL   @VSBW
+       LI   R0,3*40+2                 * the title
+       A    R6,R0
+       LI   R1,CMTL
+       MOV  R4,R4
+       JEQ  CMF4
+       LI   R1,CMTR
+CMF4   BL   @PRZ
+       MOV  *R10+,R11
+       B    *R11
+
+* CP437 box drawing: top left, top right, bottom left, bottom right, -, |
+CMSGL  BYTE >DA,>BF,>C0,>D9,>C4,>B3
+CMDBL  BYTE >C9,>BB,>C8,>BC,>CD,>BA
+
+CMSCR  DATA 0*40,CMTITL,1*40,CMLINE,22*40+1,CMK1,23*40+1,CMK2,>FFFF
+CMLINE BYTE >C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4
+       BYTE >C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,0
+CMTL   TEXT ' DSK1 '
+       BYTE 0
+CMTR   TEXT ' SD '
+       BYTE 0
+       EVEN

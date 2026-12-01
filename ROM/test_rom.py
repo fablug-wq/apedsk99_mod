@@ -326,7 +326,7 @@ class TestRom(unittest.TestCase):
             self.assertIn("Empty: N for a new BBS", r[3])                # nothing read from disk
             self.assertEqual(r[21], " FCTN-E/X CHOOSE  ENTER OPEN  N NEW")
             self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS  G HTTP")
-            self.assertEqual(r[23], " FCTN+= QUIT")
+            self.assertEqual(r[23], " C COMMANDER  FCTN+= QUIT")
             def rows_of(code):                                         # the rows a pattern uses
                 p = m.vram(0x800 + code * 8, 8)
                 return [y for y in range(8) if p[y]]
@@ -1389,6 +1389,10 @@ class TestRom(unittest.TestCase):
             with power_on(ROM, disk="NONE", cards=[(path, opts)]) as m:
                 m.menu(2)
                 wait_for(m, "has no terminal", 300)
+                m.type(" ")                                            # back to the title
+                m.frames(120)
+                m.menu(3)                                              # the commander
+                wait_for(m, "APEDSK COMMANDER", 300)                   # needs no network
 
 
     def test_no_apedsk(self):
@@ -1397,6 +1401,49 @@ class TestRom(unittest.TestCase):
             m.menu(2)
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
             self.assertIn("APEDSK99_012n", rows(m)[9])
+            m.type(" ")
+            m.frames(120)
+            m.menu(3)                                                  # the commander too
+            wait_for(m, "APEDSK99 is not in the expansion box.", 300)
+
+    def test_commander(self):
+        """APEDSK COMMANDER, the third entry of the TI menu: the screen, the two
+        frames (double: the active one), FCTN-S / D, FCTN-9 to the BBS list and C
+        back, FCTN+= to the title screen; the Italian texts"""
+        def corners(m):
+            return m.vram(3 * 40, 1)[0], m.vram(3 * 40 + 20, 1)[0]
+        with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
+            m.frames(120)
+            title = m.screenshot()
+            m.menu(3)
+            wait_for(m, "FCTN+= QUIT", 300)
+            m.frames(30)
+            r = rows(m)
+            self.assertEqual(r[0], " APEDSK COMMANDER")
+            self.assertIn("DSK1", r[3][:20])
+            self.assertIn("SD", r[3][20:])
+            self.assertEqual(r[22], " FCTN-S/D PANEL  FCTN-9 TERMINAL")
+            self.assertEqual(m.vregs()[1] & 0x18, 0x10)                 # text mode
+            self.assertEqual(corners(m), (0xC9, 0xDA))                 # left active
+            self.assertEqual(m.vram(20 * 40 + 39, 1)[0], 0xD9)         # right: single
+            m.press("FCTN", "D")
+            m.frames(30)
+            self.assertEqual(corners(m), (0xDA, 0xC9))
+            self.assertEqual(m.vram(20 * 40 + 39, 1)[0], 0xBC)
+            m.press("FCTN", "S")
+            m.frames(30)
+            self.assertEqual(corners(m), (0xC9, 0xDA))
+            m.press("FCTN", "9")
+            wait_for(m, "BBS LIST", 300)
+            m.type("C")
+            wait_for(m, "FCTN-S/D PANEL", 300)
+            m.press("FCTN", "=")
+            m.frames(120)
+            self.assertEqual(m.screenshot(), title)
+        with power_on(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
+            m.menu(3)
+            wait_for(m, "FCTN-S/D PANNELLO  FCTN-9 TERMINALE", 300)
+            self.assertIn("FCTN+= ESCI", rows(m)[23])
 
 if __name__ == "__main__":
     unittest.main()
