@@ -74,7 +74,7 @@ T = [
 BOX = [
 ("CMMVTX", [" Copy / move image", "", "", " 1 rename to TEMP", " 2 send TEMP to FTP", " 3 get TEMP there", " 4 name, volume back", " 5 done here", " Please wait..."],
            [" Copia / sposta immagine", "", "", " 1 rinomina in TEMP", " 2 invia TEMP a FTP", " 3 prendi TEMP la'", " 4 nome e volume", " 5 fine qui", " Attendere..."]),
-("CMMVTB", [" Paste", "", "", "", "", ""], [" Incolla", "", "", "", "", ""]),
+("CMMVTB", [" Paste"], [" Incolla"]),
 ]
 ERR = (["Not mounted.", "Not found.", "FTP server not reachable.", "Protected.", "Error 4.", "Image too big.", "Already exists.", "Folder not found.", "Error."],
        ["Non montata.", "Non trovata.", "Server FTP non raggiungibile.", "Protetta.", "Errore 4.", "Immagine troppo grande.", "Esiste gia'.", "Cartella non trovata.", "Errore."])

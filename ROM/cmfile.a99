@@ -171,8 +171,7 @@ CMPB1  CLR  @CMK                      * the files, one by one
 CMPB2  MOV  @12(R6),R0
        JNE  CMPB4
        INC  @CMK
-       BL   @C7FH                 * the box: "DSKa -> DSKb", the name, n of m
-       DATA CMCPBX
+       BL   @CMCPBX                 * the box: "DSKa -> DSKb", the name, n of m
        BL   @CMCPF                    * copy it -> R0 = error
        MOV  R0,R0
        JEQ  CMPB4
@@ -294,8 +293,7 @@ CMCF6  MOV  R3,@CMNEED
        MOV  R0,@CMI
        JNE  CMCP99
        A    @CMNEED,@CMSEC
-       BL   @C7FH                 * the bar
-       DATA CMBAR
+       BL   @CMBAR                 * the bar
        JMP  CMCF5
 CMCP99 MOV  @CMI,R0
        MOV  *R10+,R11
@@ -622,6 +620,11 @@ CMFS_9 MOV  *R10+,R11
 * F: the favourites in a box; ENTER mounts, A adds the left image, D
 * deletes, S saves to DSK1.APEFAV, FCTN-9 back
 CMFAV  CLR  @CMFCUR
+       LI   R0,3*40+5                 * the frame: rows 3-19, columns 5-34
+       LI   R1,30
+       LI   R2,17
+       BL   @C7FH
+       DATA CMBOX
 CMFV1  LI   R0,4*40+6                 * the box: rows 4-18, columns 6-33
        LI   R1,CMFVT
        LI   R2,28
@@ -884,7 +887,12 @@ CMINFO MOV  @CMRVAL,R0
        LI   R1,CMNOIM
        BL   @C7GO
        DATA >6008,CMMSGL
-CMIF1  LI   R0,6*40+5                 * the box: rows 6-15, columns 5-34
+CMIF1  LI   R0,5*40+4                 * the frame
+       LI   R1,32
+       LI   R2,12
+       BL   @C7FH
+       DATA CMBOX
+       LI   R0,6*40+5                 * the box: rows 6-15, columns 5-34
        LI   R4,CFIFTX
        LI   R5,10
 CMIF2  LI   R1,>2000
@@ -990,6 +998,91 @@ CMIF8  BL   @C7GO
        .else
        COPY "cmf_en.a99"
        .endif
+* the copy's box: "DSKa -> DSKb", the name, "n of m"
+CMCPBX DECT R10
+       MOV  R11,*R10
+       MOV  R6,@CMPADR                * (CMBOX: R4-R7 lost)
+       LI   R0,7*40+5                 * the frame: rows 7-14, columns 5-34
+       LI   R1,30
+       LI   R2,8
+       BL   @C7FH
+       DATA CMBOX
+       MOV  @CMPADR,R6
+       BL   @C7FH                     * " Paste"
+       DATA CMLCLR
+       LI   R1,CMMVTB
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R0,8*40+6
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMTDSK
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMCLD,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMARRW
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMTDSK
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMRDSK,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,9*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @C7FH
+       DATA CMLCLR
+       MOV  R6,R1
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       LI   R0,10*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMTFIL
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMK,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMTOF
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMCLN,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,12*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       MOV  *R10+,R11
+       B    *R11
+* the bar: CMSEC of CMTOT in 24 places, row 11
+CMBAR  MOV  R11,R9
+       MOV  @CMSEC,R1
+       MPY  @CM24B,R1                 * R1:R2 = sec * 24
+       DIV  @CMTOT,R1                 * R1 = the places done
+       LI   R0,11*40+8
+       LI   R2,24
+       BL   @VWA
+CMBR1  LI   R3,>DB00                  * full block, light shade
+       MOV  R1,R1
+       JGT  CMBR2
+       LI   R3,>B000
+CMBR2  MOVB R3,@VDPWD
+       DEC  R1
+       DEC  R2
+       JNE  CMBR1
+       B    *R9
+CM24B  DATA 24
+
 C7SP   TEXT ' '
 C7P    TEXT 'p'
 C7SL   TEXT '/'

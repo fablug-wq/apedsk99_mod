@@ -167,11 +167,6 @@ CMMVTX TEXT ' Copia / sposta immagine'
        BYTE 0
 CMMVTB TEXT ' Incolla'
        BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
 CMEM0  TEXT 'Non montata.'
        BYTE 0
 CMEM1  TEXT 'Non trovata.'

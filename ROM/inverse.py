@@ -15,7 +15,7 @@ import sys
 
 import font
 
-SOURCE = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;-!?/()'>"
+SOURCE = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:_-!?/()'>"
 
 
 def free_codes():

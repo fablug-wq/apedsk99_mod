@@ -167,11 +167,6 @@ CMMVTX TEXT ' Copy / move image'
        BYTE 0
 CMMVTB TEXT ' Paste'
        BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
-       BYTE 0
 CMEM0  TEXT 'Not mounted.'
        BYTE 0
 CMEM1  TEXT 'Not found.'

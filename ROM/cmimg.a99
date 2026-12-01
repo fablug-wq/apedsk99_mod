@@ -581,7 +581,12 @@ CMPICK DECT R10
        MOV  @CMNFLD,R0
        JNE  CMPK0
        B    @CMPK8
-CMPK0  CLR  @CMK                      * the chosen one
+CMPK0  LI   R0,3*40+7                 * the frame: rows 3-18, columns 7-32
+       LI   R1,26
+       LI   R2,16
+       BL   @C6FH
+       DATA CMBOX
+       CLR  @CMK                      * the chosen one
 CMPK1  LI   R0,4*40+8                 * the box: rows 4-17, columns 8-31
        LI   R1,CMPKT
        LI   R2,24

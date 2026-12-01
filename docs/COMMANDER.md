@@ -28,7 +28,7 @@ The screenshots come from `ROM/cmshots.py` (the emulated console, the disk image
  R Ren P Prot G/U FTP N New AID Help
 ```
 
-The active panel has a double frame; FCTN-S / FCTN-D change panel, FCTN-E / FCTN-X move the cursor. AID shows all the keys.
+The active panel has a double frame; FCTN-S / FCTN-D change panel, FCTN-E / FCTN-X move the cursor. AID shows all the keys. Every popup (picker, move, info, favourites, copy) has a double frame too.
 
 **Left: the SD card.** At the root its folders (SMAP), in a folder `..` and its disk images (CDIR, LDIR), in alphabetical order, each with the DSK it is mounted on. The firmware has one level of folders under the root, names of at most 8 characters. ENTER or SPACE opens a folder, `..` goes back to the root.
 

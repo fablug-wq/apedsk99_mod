@@ -79,6 +79,8 @@ CMSVC  EQU  CV+386                    * the left cursor and top kept
 CMSVT  EQU  CV+388
 CMPADR EQU  CV+390                    * a VDP address kept
 CMERRV EQU  CV+392                    * an error kept
+CMBW   EQU  CV+394                    * CMBOX: width, height
+CMBH   EQU  CV+396
 
 * --- the lists, in the 32K (the terminal's areas: it is not running)
 CMENT  EQU  >A000                     * left: 24 bytes each, CMLMAX
@@ -751,6 +753,47 @@ CMSL1  CB   *R2+,@CMB0
        B    *R11
 CMB0   BYTE 0
        EVEN
+
+* a double frame: R0 = its top left (VDP), R1 = width, R2 = height; the
+* inside cleared (R0-R7 lost)
+CMBOX  DECT R10
+       MOV  R11,*R10
+       MOV  R1,@CMBW
+       MOV  R2,@CMBH
+       MOV  R0,R4
+       LI   R5,>C9BB
+       LI   R6,>CD00
+       BL   @CMBXR
+CMBX1  AI   R4,40
+       LI   R5,>BABA
+       LI   R6,>2000
+       DEC  @CMBH
+       MOV  @CMBH,R0
+       CI   R0,1
+       JLE  CMBX2
+       BL   @CMBXR
+       JMP  CMBX1
+CMBX2  LI   R5,>C8BC
+       LI   R6,>CD00
+       BL   @CMBXR
+       MOV  *R10+,R11
+       B    *R11
+CMBXR  MOV  R11,R7                    * a row: R5 high, R6 inside, R5 low
+       MOV  R4,R0
+       MOVB R5,R1
+       BL   @VSBW
+       INC  R0
+       MOV  R6,R1
+       MOV  @CMBW,R2
+       DECT R2
+       BL   @VFILL
+       A    @CMBW,R0
+       DECT R0
+       SWPB R5
+       MOVB R5,R1
+       SWPB R5
+       BL   @VSBW
+       B    *R7
 
 ********************************************************************************
 * screen helpers
@@ -1758,6 +1801,10 @@ CMSP8  CLR  R0
 * the box of the steps of copy / move image
 CMMVBX DECT R10
        MOV  R11,*R10
+       LI   R0,6*40+3                 * the frame
+       LI   R1,34
+       LI   R2,11
+       BL   @CMBOX
        LI   R0,7*40+4                 * rows 7-15, columns 4-35
        LI   R1,CMMVTX
        LI   R4,9
@@ -1896,74 +1943,6 @@ CMSN2  AI   R7,16
 CMSN8  CLR  R0
        B    *R11
 
-* the copy's box: "DSKa -> DSKb", the name, "n of m"
-CMCPBX DECT R10
-       MOV  R11,*R10
-       LI   R0,8*40+6
-       LI   R1,CMMVTB
-       LI   R4,6
-CMCB1  MOV  R1,R5
-       LI   R2,28
-       BL   @CMPPAD
-       MOV  R5,R1
-CMCB2  MOVB *R1+,R2
-       JNE  CMCB2
-       AI   R0,40
-       DEC  R4
-       JNE  CMCB1
-       BL   @CMLCLR
-       LI   R1,CMTDSK
-       BL   @CMLSTR
-       MOV  @CMCLD,R0
-       BL   @CMLNUM
-       LI   R1,CMARRW
-       BL   @CMLSTR
-       LI   R1,CMTDSK
-       BL   @CMLSTR
-       MOV  @CMRDSK,R0
-       BL   @CMLNUM
-       LI   R0,9*40+8
-       LI   R1,CMLINE
-       BL   @PRZ
-       BL   @CMLCLR
-       MOV  R6,R1
-       LI   R2,10
-       BL   @CMLNAM
-       LI   R0,10*40+8
-       LI   R1,CMLINE
-       BL   @PRZ
-       BL   @CMLCLR
-       LI   R1,CMTFIL
-       BL   @CMLSTR
-       MOV  @CMK,R0
-       BL   @CMLNUM
-       LI   R1,CMTOF
-       BL   @CMLSTR
-       MOV  @CMCLN,R0
-       BL   @CMLNUM
-       LI   R0,12*40+8
-       LI   R1,CMLINE
-       BL   @PRZ
-       MOV  *R10+,R11
-       B    *R11
-* the bar: CMSEC of CMTOT in 24 places, row 11
-CMBAR  MOV  R11,R9
-       MOV  @CMSEC,R1
-       MPY  @CM24B,R1                 * R1:R2 = sec * 24
-       DIV  @CMTOT,R1                 * R1 = the places done
-       LI   R0,11*40+8
-       LI   R2,24
-       BL   @VWA
-CMBR1  LI   R3,>DB00                  * full block, light shade
-       MOV  R1,R1
-       JGT  CMBR2
-       LI   R3,>B000
-CMBR2  MOVB R3,@VDPWD
-       DEC  R1
-       DEC  R2
-       JNE  CMBR1
-       B    *R9
-CM24B  DATA 24
 
 
 ********************************************************************************

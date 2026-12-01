@@ -40,7 +40,7 @@ INVPR
        BYTE >2E,>E8
        BYTE >2C,>E9
        BYTE >3A,>EA
-       BYTE >3B,>EB
+       BYTE >5F,>EB
        BYTE >2D,>EC
        BYTE >21,>ED
        BYTE >3F,>EE
