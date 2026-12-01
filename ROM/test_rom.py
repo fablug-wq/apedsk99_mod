@@ -1402,10 +1402,15 @@ class TestRom(unittest.TestCase):
             m.menu(2)
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
             self.assertIn("APEDSK99_012n", rows(m)[9])
+            self.assertEqual(rows(m)[3].strip(), "The terminal cannot start:")
             m.type(" ")
             m.frames(120)
             m.menu(3)                                                  # the commander too
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
+            r = rows(m)
+            self.assertEqual(r[0].strip(), "APEDSK COMMANDER")
+            self.assertEqual(r[3].strip(), "The commander cannot start:")
+            self.assertEqual(r[9].strip(), "")                         # no firmware lines
 
     # --- APEDSK COMMANDER (banks 4-7) -------------------------------------
     def commander(self, rom=ROM, dsr=None):
@@ -1589,6 +1594,57 @@ class TestRom(unittest.TestCase):
                     break
                 m.frames(10)
             self.assertIn("EA5 RUN OK", "".join(m.screen_text()))
+
+    def test_commander_dsr(self):
+        """S: the DSR typed by name (ADSR); the firmware restarts, the commander waits
+        off the card and starts again; with APEDSKPR, L prints to PIO; a name that
+        is not on the SD card: an error, no restart"""
+        std = os.environ.get("APEDSK_DSR", "APEDSK99.DSR") == "APEDSK99.DSR"
+        with self.commander() as m:
+            shutil.copy(os.path.join(tc.REPO, "SD", "APEDSKPR.DSR"), self.rig.sd)
+            self.cm_folder(m, "GIOCHI")
+            self.cm_mount(m, "GAMES1", 2)
+
+            def readme():
+                m.type("2")
+                cm_wait(m, "DSK2 TI-GAMES")
+                m.press("FCTN", "X")
+                m.frames(20)
+
+            def dsr(name):
+                m.type("S")
+                cm_wait(m, "DSR file (no .DSR):")
+                m.type(name + "\r")
+
+            if std:                                                    # no PIO in the standard DSR
+                readme()
+                m.type("L")
+                cm_wait(m, "No such device.", 600)
+            dsr("NOPE")
+            cm_wait(m, "DSR not found.", 900)
+            dsr("APEDSKPR")
+            m.frames(400)                                              # 3 s off the card, then again
+            cm_wait(m, "APEDSK COMMANDER", 600)
+            # the firmware restarted: the default images and folder, as after CALL ADSR
+            self.assertIn("2:_APEDSK2", cm_rows(m)[1])
+            self.assertIn("DISKS/", cm_rows(m)[2])
+            self.cm_folder(m, "GIOCHI")
+            self.cm_mount(m, "GAMES1", 2)
+            readme()
+            m.type("L")                                                # README to PIO
+            cm_wait(m, "Printed to PIO.", 1200)
+            with open(os.path.join(self.rig.sd, "PRINT.TXT"), "rb") as f:
+                self.assertIn(b"HELLO FROM THE TI", f.read())
+            dsr("APEDSK99")                                            # and back
+            m.frames(400)
+            cm_wait(m, "APEDSK COMMANDER", 600)
+            self.assertIn("2:_APEDSK2", cm_rows(m)[1])
+            if std:
+                self.cm_folder(m, "GIOCHI")
+                self.cm_mount(m, "GAMES1", 2)
+                readme()
+                m.type("L")
+                cm_wait(m, "No such device.", 600)
 
     def test_commander_images(self):
         """the left panel: protect, rename (NDSK, so the volume too), copy and move

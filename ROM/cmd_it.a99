@@ -33,6 +33,8 @@ CMMRES TEXT 'TEMP e BLANK sono nomi riservati.'
        BYTE 0
 CMMWT  TEXT 'Attendere...'
        BYTE 0
+CMQDSR TEXT 'File DSR (senza .DSR): '
+       BYTE 0
 CMMSNT TEXT ' inviata al server FTP.'
        BYTE 0
 CMMFLD TEXT 'Prima apri una cartella.'
@@ -175,7 +177,7 @@ CMEM2  TEXT 'Server FTP non raggiungibile.'
        BYTE 0
 CMEM3  TEXT 'Protetta.'
        BYTE 0
-CMEM4  TEXT 'Errore 4.'
+CMEM4  TEXT 'DSR non trovato.'
        BYTE 0
 CMEM5  TEXT 'Immagine troppo grande.'
        BYTE 0

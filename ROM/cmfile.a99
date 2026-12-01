@@ -1087,3 +1087,71 @@ C7SP   TEXT ' '
 C7P    TEXT 'p'
 C7SL   TEXT '/'
        EVEN
+
+********************************************************************************
+* S: change the DSR (ADSR). The name is typed, without .DSR, so no DSR name is
+* in the ROM. Found, the firmware keeps it and restarts through its watchdog:
+* from the reset to the start of its setup() its pins float, so the card's RAM
+* (the DSR and the 32K) is out of reach; setup() then halts the TI, loads the
+* DSR and lets it go. TI BASIC lives through this because by then it runs from
+* the console. So after the command this runs only from this bank's ROM, with
+* the workspace in the scratchpad and the VDP to count the frames, touching
+* nothing of the card for 3 seconds; then the commander starts again. Not
+* found: no reset, CALLST = 4.
+********************************************************************************
+CMDSR  BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMQDSR
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R2,8
+       BL   @C7FH
+       DATA CMINP
+       MOV  R0,R0
+       JNE  CMDS9
+       BL   @C7FH
+       DATA CMTYPED
+       MOVB @CMNAME,R0
+       JEQ  CMDS9
+       LI   R1,CMMWT                  * "Please wait..."
+       BL   @C7FH
+       DATA CMMSG
+       LI   R0,CMNAME
+       LI   R1,CALLBF+2
+CMDS1  MOVB *R0+,*R1+
+       JNE  CMDS1
+       LIMI 0
+       LI   R0,>D000                  * the FD1771 at rest
+       MOVB R0,@WCOMND
+       CLR  R0
+       MOVB R0,@CALLST
+       LI   R0,>2300                  * ADSR
+       MOVB R0,@ACOMND
+* from here: this ROM, the scratchpad, the VDP only
+       LI   R2,180                    * 3 s (60 Hz; 3.6 s at 50 Hz)
+CMDS2  MOVB @VDPSTA,R0                * the frame flag (bit 7)
+       JGT  CMDS2
+       JEQ  CMDS2
+       DEC  R2
+       JNE  CMDS2
+* the card is back: its DSR in place?
+       LI   R2,600                    * at most 10 s more
+CMDS3  CB   @>4000,@CMDSAA
+       JEQ  CMDS5
+CMDS4  MOVB @VDPSTA,R0
+       JGT  CMDS4
+       JEQ  CMDS4
+       DEC  R2
+       JNE  CMDS3
+CMDS5  CB   @CALLST,@CMDS04           * not found: no reset, the panels stay
+       JNE  CMDS6
+       LI   R0,4
+       BL   @C7GO
+       DATA >6008,CMERR
+CMDS6  BL   @C7GO                     * the new DSR: the commander from the start
+       DATA >6008,CSTART
+CMDS9  BL   @C7GO
+       DATA >6008,CMRDRW
+CMDSAA BYTE >AA
+CMDS04 BYTE 4
+       EVEN

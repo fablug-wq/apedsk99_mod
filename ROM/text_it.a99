@@ -28,6 +28,10 @@ MFWOK  TEXT 'Firmware APEDSK99: terminale OK'
        BYTE 0
 MFWT   TEXT 'Il terminale non puo'' partire:'
        BYTE 0
+MFWTC  TEXT 'Il commander non puo'' partire:'
+       BYTE 0
+MTITLC TEXT ' APEDSK COMMANDER'
+       BYTE 0
 MFWOLD TEXT 'il firmware APEDSK99 non ha i comandi'
        BYTE 0
 MNOAPE TEXT 'APEDSK99 non risponde.'

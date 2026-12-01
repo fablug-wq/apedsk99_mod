@@ -2,7 +2,7 @@
 
 A two-panel manager for APEDSK99 in the spirit of Norton Commander, in the same cartridge as APEDSK TERMINAL: the third entry of the TI menu (`3 FOR APEDSK COMMANDER`). It does what the APEDSK99 CALLs do (mount, protect, rename, delete images, FTP) and works on the files inside the images.
 
-It needs the 32K expansion and APEDSK99 with either DSR; the network commands of the terminal are not needed (only FTP uses the network). FCTN+= goes back to the title screen.
+It needs the 32K expansion and APEDSK99 with either DSR (without the card: `The commander cannot start:` and why); the network commands of the terminal are not needed (only FTP uses the network). FCTN+= goes back to the title screen.
 
 ## The screen
 
@@ -69,7 +69,7 @@ If a step fails, the image in the first folder gets its name and volume back and
 | R | rename the cursor's file (subprogram >13) |
 | P | protect / unprotect each marked file (subprogram >12) |
 | T | view: see below |
-| L | print the viewer's lines to `PIO` (the APEDSKPR DSR: to the SD card and FTP) |
+| L | print the viewer's lines to `PIO` (the APEDSKPR DSR, S to change to it: to the SD card and FTP; the standard DSR: `No such device.`) |
 | I | the disk: volume, image, sectors, files, protection; N changes the volume name |
 | X | run an E/A 5 program |
 
@@ -85,6 +85,10 @@ H switches to hexadecimal and back; FCTN-E / FCTN-X scroll a line, SPACE a page,
 
 **Running (X)** loads an E/A 5 memory image: `NAME`, then the next file (the last character + 1) while its flag says so, each read whole into the VDP (33 sectors at most) and copied to its address; the screen as the Editor/Assembler leaves it (graphics mode, the standard characters), then the start of the first file. While loading nothing of the 32K is used, as the program may fill it. The Editor/Assembler's utilities are not in memory: the few programs that use them do not run. A BASIC program says so. E/A 3 (object files) is not there yet.
 
+## Changing the DSR (S, both panels)
+
+The name of the DSR file on the SD card is typed, without `.DSR` (`APEDSKPR` for the printer, `APEDSK99` back): no DSR name is in the ROM. The firmware runs ADSR: a name not found gives `DSR not found.` and nothing changes. Found, the firmware keeps it and restarts through its watchdog. From that reset to the start of its `setup()` its pins float, so the card's RAM (the DSR and the 32K) is out of reach; `setup()` then halts the TI, loads the DSR and lets it go. TI BASIC lives through this because by then it runs from the console; a program that keeps touching the card in those milliseconds stops. So after the command the commander runs only from its ROM (bank 7), with the workspace in the scratchpad, interrupts off and the VDP's frame flag as its clock, and touches nothing of the card for 3 seconds; then it waits for the DSR's >AA and starts again from the beginning. The restart brings back what the firmware has at power-on: the default images on DSK1–3 and the default folder, as after `CALL ADSR` in BASIC. The emulated console does not model the floating pins: the sequence is tested (`test_commander_dsr`), the hardware not yet.
+
 ## The favourites (F)
 
 A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: `FOLDER/NAME n`), read when the commander starts. In the box: ENTER mounts (CDIR there, MDSK, CDIR back), A adds the image under the left cursor (the disk asked), D deletes, S saves to `DSK1.APEFAV`, FCTN-9 back.
@@ -94,7 +98,6 @@ A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: 
 - SMAP gives 14 characters of a mounted image's `FOLDER/NAME`: a longer one is matched by its first 14.
 - LDIR lists every file of a folder: a file that is not a disk image shows as one.
 - The catalog: 127 files; the left panel: 96 entries; 48 folders.
-- ADSR is not there: changing the DSR resets the Arduino with the TI running, and the TI stops (as in 4A DOS).
 - Tested on the emulated console with the real firmware and DSR (`ROM/test_rom.py`, `test_commander_*`), not yet on real hardware.
 
 ## How it is made

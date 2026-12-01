@@ -25,6 +25,7 @@ T = [
 ("CMQNEW", "New name: ", "Nuovo nome: "),
 ("CMMRES", "TEMP and BLANK are reserved names.", "TEMP e BLANK sono nomi riservati."),
 ("CMMWT", "Please wait...", "Attendere..."),
+("CMQDSR", "DSR file (no .DSR): ", "File DSR (senza .DSR): "),
 ("CMMSNT", " sent to the FTP server.", " inviata al server FTP."),
 ("CMMFLD", "Open a folder first.", "Prima apri una cartella."),
 ("CMQGET", "Get from FTP: ", "Prendi da FTP: "),
@@ -76,8 +77,8 @@ BOX = [
            [" Copia / sposta immagine", "", "", " 1 rinomina in TEMP", " 2 invia TEMP a FTP", " 3 prendi TEMP la'", " 4 nome e volume", " 5 fine qui", " Attendere..."]),
 ("CMMVTB", [" Paste"], [" Incolla"]),
 ]
-ERR = (["Not mounted.", "Not found.", "FTP server not reachable.", "Protected.", "Error 4.", "Image too big.", "Already exists.", "Folder not found.", "Error."],
-       ["Non montata.", "Non trovata.", "Server FTP non raggiungibile.", "Protetta.", "Errore 4.", "Immagine troppo grande.", "Esiste gia'.", "Cartella non trovata.", "Errore."])
+ERR = (["Not mounted.", "Not found.", "FTP server not reachable.", "Protected.", "DSR not found.", "Image too big.", "Already exists.", "Folder not found.", "Error."],
+       ["Non montata.", "Non trovata.", "Server FTP non raggiungibile.", "Protetta.", "DSR non trovato.", "Immagine troppo grande.", "Esiste gia'.", "Cartella non trovata.", "Errore."])
 def text(s):
     out=[]
     if s: out.append("       TEXT '%s'" % s.replace("'", "''"))
@@ -118,14 +119,14 @@ T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesis
 ("CVTLD","Loading...","Carico..."),("CVTLER","Loading failed: press a key.","Caricamento fallito: premi un tasto."),
 ("CVM0","TEXT","TESTO"),("CVM1","HEX","HEX"),("CVM2","BASIC","BASIC"),("CVM3","BASIC MERGE","BASIC MERGE")]
 H_EN=[(0," APEDSK COMMANDER - keys"),(2," FCTN-S/D   left / right panel"),(3," FCTN-E/X   up / down"),
-(4," 1 2 3      DSK1-3 in the right panel"),(5," F          favourites"),(6," FCTN+=     quit"),
+(4," 1 2 3      DSK1-3 in the right panel"),(5," F          favourites"),(6," FCTN+=     quit"),(7," S          change the DSR"),
 (8," Left: folders, disk images"),(9," ENTER SPACE open a folder, mount"),(10," M C        move, copy to a folder"),
 (11," D R P      delete, rename, protect"),(12," G U        get from, put on FTP"),(13," N          new image (BLANK on FTP)"),
 (15," Right: the files of a disk"),(16," ENTER SPACE mark [x]   A all"),(17," C V        copy, paste"),
 (18," D R P      delete, rename, protect"),(19," T L        view, print to PIO"),(20," I X        disk info, run E/A 5"),
 (22," Any key: back")]
 H_IT=[(0," APEDSK COMMANDER - tasti"),(2," FCTN-S/D   pannello sx / dx"),(3," FCTN-E/X   su / giu'"),
-(4," 1 2 3      DSK1-3 nel pannello dx"),(5," F          preferiti"),(6," FCTN+=     esci"),
+(4," 1 2 3      DSK1-3 nel pannello dx"),(5," F          preferiti"),(6," FCTN+=     esci"),(7," S          cambia il DSR"),
 (8," Sinistra: cartelle, immagini"),(9," INVIO SPAZIO apre cartella, monta"),(10," M C        sposta, copia in cartella"),
 (11," D R P      cancella, rinomina, protegge"),(12," G U        prende da, manda a FTP"),(13," N          immagine nuova (BLANK)"),
 (15," Destra: i file di un disco"),(16," INVIO SPAZIO segna [x]  A tutti"),(17," C V        copia, incolla"),
