@@ -147,8 +147,8 @@ H_EN=[(0," APEDSK COMMANDER - keys"),
 (13,"    + M/C   move, copy to a folder"),(14,"    + ,/.   put on, get from FTP"),
 (15,"    + N     new image (BLANK on FTP)"),
 (17," Right: the files of a disk"),(18," {ENTER} {SPACE} mark [x]"),
-(19," {CTRL} C/X/V copy, cut, paste"),(20,"    + D/R/P delete, rename, protect"),
-(21,"    + A     all"),(22,"    + {SPACE} view    L print"),(23,"    + {ENTER} run E/A 5")]
+(19," {CTRL} C/X/V/A copy, cut, paste, all"),(20,"    + D/R/P delete, rename, protect"),
+(21,"    + L     print"),(22,"    + {SPACE} view"),(23,"    + {ENTER} run E/A 5")]
 H_IT=H_EN
 # the viewer's key row: H shows the other mode
 CVKEYS = (" {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-HEX", " {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-TXT")
