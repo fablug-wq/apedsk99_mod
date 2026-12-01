@@ -1413,7 +1413,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(r[9].strip(), "")                         # no firmware lines
 
     # --- APEDSK COMMANDER (banks 4-7) -------------------------------------
-    def commander(self, rom=ROM, dsr=None):
+    def commander(self, rom=ROM, dsr=None, server=None):
         """the commander on an SD card with GIOCHI/ (GAMES1: volume TI-GAMES, a
         DIS/VAR 80 file, a TI BASIC program, an E/A 5 program; TOOLS) and an
         empty ARCHIVIO/; BLANK.DSK on the FTP server"""
@@ -1426,7 +1426,10 @@ class TestRom(unittest.TestCase):
                 shutil.copy(os.path.join(CM_DIR, f), g)
             os.makedirs(os.path.join(self.rig.sd, "ARCHIVIO"))
             shutil.copy(os.path.join(CM_DIR, "BLANK.DSK"), self.rig.ftp)
-        m = power_on(rom, disk="NONE", cards=[self.rig.card()])
+        card = self.rig.card()
+        if server:
+            card = (card[0], dict(card[1], server=server))
+        m = power_on(rom, disk="NONE", cards=[card])
         m.menu(3)
         wait_for(m, "APEDSK COMMANDER", 300)
         m.frames(60)
@@ -1510,12 +1513,17 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "Not on the same disk.")
             m.type("1")
             cm_wait(m, "DSK1 APEDSK1")
-            m.type("V")
-            cm_wait(m, "Done.", 900)
             d1 = os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK")
+            m.type("V")                                                # every change asked first
+            cm_yes(m, "Paste 2 files on DSK1? Y/N", "N")
+            self.assertEqual(cm_files(d1), [])
+            m.type("V")
+            cm_yes(m, "Paste 2 files on DSK1? Y/N")
+            cm_wait(m, "Done.", 900)
             self.assertEqual(cm_files(d1), ["PROG", "README"])
             self.assertEqual(cm_extract(d1, "README"), cm_extract(os.path.join(self.rig.sd, "GIOCHI", "GAMES1.DSK"), "README"))
             m.type("V")
+            cm_yes(m, "Paste 2 files on DSK1? Y/N")
             cm_wait(m, "PROG exists. Overwrite? Y/N")
             m.type("N")
             cm_wait(m, "README exists. Overwrite? Y/N")
@@ -1524,8 +1532,10 @@ class TestRom(unittest.TestCase):
             m.type("R")                                                # PROG -> PROG2
             cm_wait(m, "New name:")
             m.type("PROG2\r")
+            cm_yes(m, "Rename PROG to PROG2? Y/N")
             cm_wait(m, "[ ] PROG2")
             m.type("P")
+            cm_yes(m, "Protect/unprotect PROG2? Y/N")
             cm_wait(m, "PRG   2 P")
             self.assertEqual(cm_files(d1), ["PROG2", "README"])
             m.type("D")
@@ -1548,6 +1558,7 @@ class TestRom(unittest.TestCase):
             m.type("N")
             cm_wait(m, "Volume name:")
             m.type("MINE\r")
+            cm_yes(m, "Rename the volume to MINE? Y/N")
             cm_wait(m, "DSK1 MINE")
             with open(d1, "rb") as f:
                 self.assertEqual(f.read(10), b"MINE      ")
@@ -1594,6 +1605,50 @@ class TestRom(unittest.TestCase):
                     break
                 m.frames(10)
             self.assertIn("EA5 RUN OK", "".join(m.screen_text()))
+
+    def test_commander_original_firmware(self):
+        """Jochen Buur's firmware 0.12s, as imported (2dfc36d): its SMAP lists one folder
+        a row, ending with '/'; the commander reads both forms"""
+        with tempfile.TemporaryDirectory() as d:
+            sk = os.path.join(d, "APEDSK99_012s")
+            arch = subprocess.run(["git", "-C", REPO, "archive", "2dfc36d", "Arduino/APEDSK99_012s"],
+                                  capture_output=True)
+            if arch.returncode:
+                self.skipTest("git archive 2dfc36d failed")
+            subprocess.run(["tar", "-x", "-C", d], input=arch.stdout, check=True)
+            os.rename(os.path.join(d, "Arduino", "APEDSK99_012s"), sk)
+            server = os.path.join(d, "firmware_server")
+            subprocess.check_call([os.path.join(REPO, "harness", "cosim", "build.sh"), server, sk])
+            with self.commander(server=server) as m:
+                m.press("FCTN", "E")
+                m.frames(20)
+                m.type("\r")
+                cm_wait(m, "SD / ")
+                left = [r[2:12].rstrip() for r in cm_rows(m)[3:6]]
+                self.assertEqual(left, ["ARCHIVIO/", "DISKS/", "GIOCHI/"])
+                cm_cursor(m, "GIOCHI/")
+                m.type("\r")
+                cm_wait(m, "GIOCHI/ ")
+                self.cm_mount(m, "GAMES1", 2)
+                m.type("2")
+                cm_wait(m, "DSK2 TI-GAMES")
+                self.assertIn("README", "".join(cm_rows(m)))
+
+    def test_commander_loading(self):
+        """the start: "COMMANDER IS LOADING", then the font of 4A DOS (font4ados.py) on
+        32-126 and the inverse characters made from it"""
+        import font4ados, inverse
+        with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
+            m.menu(3)
+            wait_for(m, "COMMANDER IS LOADING", 300)
+            self.assertIn("PLEASE WAIT...", rows(m)[13])
+            wait_for(m, "APEDSK COMMANDER", 600)
+            pat = lambda code: m.vram(0x800 + code * 8, 8)
+            for ch in "Ag_;~":
+                self.assertEqual(pat(ord(ch)), bytes.fromhex(font4ados.FONT[ch]), ch)
+            inv = dict(inverse.pairs())
+            a = bytes.fromhex(font4ados.FONT["A"])
+            self.assertEqual(pat(inv[ord("A")]), bytes(b ^ 0xFF for b in a))
 
     def test_commander_dsr(self):
         """S: the DSR typed by name (ADSR); the firmware restarts, the commander waits
@@ -1655,16 +1710,19 @@ class TestRom(unittest.TestCase):
             self.cm_folder(m, "GIOCHI")
             self.cm_mount(m, "GAMES1", 3)
             m.type("P")
+            cm_yes(m, "Protect GAMES1? Y/N")
             cm_wait(m, "1S/SD P")
             self.assertIn("free P", cm_rows(m)[19])
             m.type("M")                                                # protected: not moved
             cm_wait(m, "Protected image.")
             m.type("P")
+            cm_yes(m, "Unprotect GAMES1? Y/N")
             m.frames(200)
             m.type("M")
             cm_wait(m, "To the folder:")
             cm_pick(m, "ARCHIVIO/")
             m.type("\r")
+            cm_yes(m, "Move GAMES1 to ARCHIVIO? Y/N")
             cm_wait(m, "Done.", 2000)
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["TOOLS.DSK"])
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "ARCHIVIO"))), ["GAMES1.DSK"])
@@ -1677,6 +1735,7 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "To the folder:")
             cm_pick(m, "ARCHIVIO/")
             m.type("\r")
+            cm_yes(m, "Copy TOOLS to ARCHIVIO? Y/N")
             cm_wait(m, "Done.", 2000)
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "ARCHIVIO"))), ["GAMES1.DSK", "TOOLS.DSK"])
             self.assertIn("TOOLS.DSK", os.listdir(os.path.join(sd, "GIOCHI")))
@@ -1686,14 +1745,17 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "TEMP and BLANK are reserved names.")
             m.type("R")
             m.type("UTIL\r")
+            cm_yes(m, "Rename TOOLS to UTIL? Y/N")
             cm_wait(m, "2:UTIL")
             with open(os.path.join(sd, "GIOCHI", "UTIL.DSK"), "rb") as f:
                 self.assertEqual(f.read(10), b"UTIL      ")
             m.type("U")
+            cm_yes(m, "Send UTIL to the FTP server? Y/N")
             cm_wait(m, "UTIL sent to the FTP server.")
             self.assertIn("UTIL.DSK", os.listdir(self.rig.ftp))
             m.type("N")
             m.type("NEWONE\r")
+            cm_yes(m, "Create the image NEWONE? Y/N")
             cm_wait(m, "Mount NEWONE? 1,2,3")
             m.type("1")
             cm_wait(m, "1:NEWONE", 900)
@@ -1704,6 +1766,13 @@ class TestRom(unittest.TestCase):
             m.type("Y")
             cm_wait(m, "2:-")
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK"])
+            m.type("G")                                                # and back from the FTP server
+            cm_wait(m, "Get from FTP:")
+            m.type("UTIL\r")
+            cm_yes(m, "Get UTIL from the FTP server? Y/N")
+            cm_wait(m, "UTIL", 900)
+            m.frames(100)
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK", "UTIL.DSK"])
 
     def test_commander_favourites(self):
         """F: a favourite added (A), saved to DSK1.APEFAV, read again at the start,
@@ -1718,6 +1787,7 @@ class TestRom(unittest.TestCase):
             m.type("3")
             cm_wait(m, "GIOCHI/TOOLS")
             m.type("S")
+            cm_yes(m, "Save to DSK1.APEFAV? Y/N")
             cm_wait(m, "Saved to DSK1.APEFAV.")
             self.assertEqual(cm_extract(os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK"), "APEFAV").strip(),
                              b"GIOCHI/TOOLS 3")
@@ -1816,6 +1886,13 @@ def cm_rows(m):
         out.append("".join(CM_INV.get(b) or (chr(b) if 32 <= b < 127 else CM_BOX.get(b, "?"))
                            for b in m.vram(r * 40, 40)).rstrip())
     return out
+
+
+def cm_yes(m, question, answer="Y"):
+    """the question on the information row, answered; Y: "Please wait..." """
+    cm_wait(m, question)
+    m.type(answer)
+    m.frames(10)
 
 
 def cm_wait(m, text, max_frames=600):

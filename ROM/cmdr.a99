@@ -127,6 +127,8 @@ CMFH   MOV  *R11+,R13                 * BL @..FH / DATA routine: calls a
        B    *R11
 
 CSTART LI   R10,STACK
+       BL   @FARX                     * "loading", the font of 4A DOS (bank 7)
+       DATA >600E,CMLOAD,>6008
        CLR  @CMPAN
        CLR  @CMCLN
        CLR  @CMFAVN
@@ -206,6 +208,7 @@ CMD3   LI   R0,3
 CMDN   MOV  R0,@CMRDSK
        LI   R0,1
        MOV  R0,@CMPAN
+       BL   @CMWAIT
        BL   @CMRLD
        JMP  CMGOP
 
@@ -923,6 +926,15 @@ CMMSHW DECT R10
        BL   @CMPPAD
        MOV  *R10+,R11
        B    *R11
+* "Please wait..." (R0, R5, R7 kept; R6 lost)
+CMWAIT DECT R10
+       MOV  R11,*R10
+       MOV  R0,R6
+       LI   R1,CMMWT
+       BL   @CMMSG
+       MOV  R6,R0
+       MOV  *R10+,R11
+       B    *R11
 * R1 = a message: show it, the panels stay
 CMMSG  DECT R10
        MOV  R11,*R10
@@ -1191,7 +1203,7 @@ CMSM4  CLR  R0
        LI   R1,CMRB+18
        LI   R2,10
        B    @CMCPN
-CMSMF  MOV  R11,R7                    * the folders: 3 a row, at 1, 11, 21
+CMSMF  MOV  R11,R7                    * the folders: 3 a row, at 1, 11, 21 (or 1)
        LI   R6,CMRB+1
 CMSF1  MOVB *R6,R0
        CB   R0,@CMSP
@@ -1205,6 +1217,13 @@ CMSF1  MOVB *R6,R0
        MOV  R6,R1
        LI   R2,8
        BL   @CMCPN
+       LI   R0,10                     * Jochen Buur's firmware: "NAME/", one a row
+CMSF3  DEC  R3
+       CB   *R3,@CMSLS0
+       JNE  CMSF4
+       MOVB @CMSP,*R3
+CMSF4  DEC  R0
+       JNE  CMSF3
        INC  @CMNFLD
 CMSF2  AI   R6,10
        CI   R6,CMRB+30
@@ -1607,6 +1626,7 @@ CMV10  MOV  R11,R9
 CMLSEL MOV  @CMLN,R0
        JEQ  CMLS99
        BL   @CMLENT
+       BL   @CMWAIT
        CI   R0,2
        JNE  CMLS2
        BL   @CMRTL                    * "..": the root
@@ -1652,6 +1672,7 @@ CMLS5  BL   @CMLCLR                   * "Mount NAME? 1,2,3 disk, other key NO"
        BL   @CMDINF
        B    @CMLOOP
 CMLS6  MOV  R0,R5
+       BL   @CMWAIT
        MOV  R7,R1
        BL   @CMTRIM
        LI   R0,>1000                  * MDSK

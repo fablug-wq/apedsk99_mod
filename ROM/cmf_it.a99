@@ -19,4 +19,23 @@ CFTNO  TEXT 'no'
        BYTE 0
 CFTYES TEXT 'si'''
        BYTE 0
+C7QPAS TEXT 'Incollo '
+       BYTE 0
+C7QON  TEXT ' sul DSK'
+       BYTE 0
+C7QREN TEXT 'Rinomino '
+       BYTE 0
+C7QTO  TEXT ' in '
+       BYTE 0
+C7QPRO TEXT 'Proteggo/sproteggo '
+       BYTE 0
+C7QVOL TEXT 'Rinomino il volume in '
+       BYTE 0
+C7QSAV TEXT 'Salvo in DSK1.APEFAV? Y/N'
+       BYTE 0
+CFLD0  TEXT 'CARICAMENTO DEL COMMANDER'
+       BYTE 0
+CFLD1  TEXT 'ATTENDERE...'
+       BYTE 0
        EVEN
+CFLDT  DATA 11*40+7,CFLD0,13*40+14,CFLD1,>FFFF

@@ -32,7 +32,10 @@ def main():
                 m.frames(20)
                 m.screenshot(os.path.join(OUT, name))
             m.menu(3)
-            tr.wait_for(m, "APEDSK COMMANDER", 300)
+            tr.wait_for(m, "COMMANDER IS LOADING", 300, step=1)
+            m.frames(2)
+            m.screenshot(os.path.join(OUT, "c00-loading.png"))
+            tr.wait_for(m, "APEDSK COMMANDER", 600)
             m.frames(60)
             m.press("FCTN", "E")
             m.frames(20)
@@ -58,14 +61,18 @@ def main():
             m.type("1")
             tr.cm_wait(m, "DSK1 APEDSK1")
             m.type("V")
+            tr.cm_yes(m, "Paste 2 files on DSK1? Y/N")
             tr.cm_wait(m, "Done.", 900)
             m.type("V")
+            tr.cm_yes(m, "Paste 2 files on DSK1? Y/N")
             tr.cm_wait(m, "Overwrite?")
             shot("c04-overwrite.png")
             m.type("N")
             m.type("N")
             m.type("2")
             tr.cm_wait(m, "DSK2 TI-GAMES")
+            m.frames(20)
+            assert "Please wait" not in tr.cm_rows(m)[20], tr.cm_rows(m)[20]
             m.type("T")                                                # PROG
             tr.cm_wait(m, "DSK2.PROG")
             shot("c05-basic.png")
@@ -85,7 +92,10 @@ def main():
             tr.cm_wait(m, "To the folder:")
             tr.cm_pick(m, "ARCHIVIO/")
             shot("c08-move-to.png")
-            m.press("ENTER")                                           # while it runs
+            m.press("ENTER")
+            tr.cm_wait(m, "Move GAMES1 to ARCHIVIO? Y/N")
+            shot("c12-confirm.png")
+            m.type("Y")                                                # while it runs
             for _ in range(300):
                 if " ok" in tr.cm_rows(m)[10]:
                     break

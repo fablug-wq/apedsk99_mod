@@ -117,7 +117,31 @@ CMPA5  CLR  @CMCLN
        LI   R1,CMMCHG                 * "Another image on that disk: copy again."
        BL   @C7GO
        DATA >6008,CMMSGA
-CMPA6  CLR  @CMNEED                   * there already: overwrite, Y/N; the space
+CMPA6  BL   @C7FH                     * "Paste NAME on DSKn? Y/N" / "n files"
+       DATA CMLCLR
+       LI   R1,C7QPAS
+       BL   @C7LS
+       MOV  @CMCLN,R0
+       DEC  R0
+       JNE  CMPA6A
+       LI   R1,CMCLIP
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       JMP  CMPA6B
+CMPA6A MOV  @CMCLN,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMTFLS
+       BL   @C7FH
+       DATA CMLSTR
+CMPA6B LI   R1,C7QON
+       BL   @C7LS
+       MOV  @CMRDSK,R0
+       BL   @C7FH
+       DATA CMLNUM
+       BL   @C7YN
+       CLR  @CMNEED                   * there already: overwrite, Y/N; the space
        LI   R6,CMCLIP
        MOV  @CMCLN,@CMJ
 CMPA7  CLR  @12(R6)                   * (the size, then the skip flag)
@@ -310,31 +334,9 @@ CMFD_1 BL   @C7FH                 * "Delete NAME? Y/N" / "Delete n files? Y/N"
        LI   R1,CMQDEL
        BL   @C7FH
        DATA CMLSTR
-       MOV  @CMONE,R0
-       JEQ  CMFD_2
-       MOV  @CMRCUR,R1
-       SLA  R1,4
-       AI   R1,CMCAT
-       LI   R2,10
-       BL   @C7FH
-       DATA CMLNAM
-       JMP  CMFD_3
-CMFD_2 MOV  @CMSEL,R0
-       BL   @C7FH
-       DATA CMLNUM
-       LI   R1,CMTFLS
-       BL   @C7FH
-       DATA CMLSTR
-CMFD_3 LI   R1,CMQYN
-       BL   @C7FH
-       DATA CMLSTR
-       BL   @C7FH
-       DATA CMASK
-       MOV  R0,R0
-       JNE  CMFD_4
-       BL   @C7GO
-       DATA >6008,CMRDRW
-CMFD_4 LI   R7,CMCAT-16
+       BL   @C7WHO
+       BL   @C7YN
+       LI   R7,CMCAT-16
 CMFD_5 BL   @C7FH
        DATA CMSELN
        MOV  R0,R0
@@ -420,7 +422,24 @@ CMFR3  LI   R1,CMNAME                 * not a name of the disk
        LI   R0,6
        BL   @C7GO
        DATA >6008,CMERR
-CMFR4  MOV  @CMRCUR,R7
+CMFR4  BL   @C7FH                     * "Rename OLD to NEW? Y/N"
+       DATA CMLCLR
+       LI   R1,C7QREN
+       BL   @C7LS
+       MOV  @CMRCUR,R1
+       SLA  R1,4
+       AI   R1,CMCAT
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       LI   R1,C7QTO
+       BL   @C7LS
+       LI   R1,CMNAME
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       BL   @C7YN
+       MOV  @CMRCUR,R7
        SLA  R7,4
        AI   R7,CMCAT
        LI   R0,FNVDP                  * the old name, then the new one after it
@@ -458,6 +477,12 @@ CMFPRO BL   @C7FH
        DATA CMSELS
        MOV  @CMSEL,R0
        JEQ  CMFR9
+       BL   @C7FH                     * "Protect/unprotect NAME? Y/N"
+       DATA CMLCLR
+       LI   R1,C7QPRO
+       BL   @C7LS
+       BL   @C7WHO
+       BL   @C7YN
        LI   R7,CMCAT-16
 CMFP1  BL   @C7FH
        DATA CMSELN
@@ -737,7 +762,15 @@ CMFVD2 DEC  @CMFAVN
        JEQ  CMFV9
        DEC  @CMFCUR
        JMP  CMFV9
-CMFVS  BL   @CMFVSV                   * S: saved
+CMFVS  BL   @C7FH                     * S: "Save to DSK1.APEFAV? Y/N", saved
+       DATA CMLCLR
+       LI   R1,C7QSAV
+       BL   @C7LS
+       BL   @C7FH
+       DATA CMASK
+       MOV  R0,R0
+       JEQ  CMFV9
+       BL   @CMFVSV
        MOV  R0,R0
        JEQ  CMFVS1
        BL   @CMFVER
@@ -983,7 +1016,16 @@ CMIF6  MOVB *R1+,R0
 CMIF7  MOVB @C7SP,*R2+
        DEC  R3
        JNE  CMIF7
-CMIF7B MOV  @CMRDSK,R2
+CMIF7B BL   @C7FH                     * "Rename the volume to NAME? Y/N"
+       DATA CMLCLR
+       LI   R1,C7QVOL
+       BL   @C7LS
+       LI   R1,CMSVOL
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       BL   @C7YN
+       MOV  @CMRDSK,R2
        BL   @C7FH
        DATA CMVOLW
        BL   @C7FH
@@ -992,6 +1034,94 @@ CMIF7B MOV  @CMRDSK,R2
        DATA CMRLD
 CMIF8  BL   @C7GO
        DATA >6008,CMRDRW
+
+* a string of this bank after the message (CMLSTR reads bank 4 only)
+C7LS   MOV  @CMLP,R2
+C7LS1  CI   R2,CMLINE+40
+       JHE  C7LS9
+       MOVB *R1+,*R2
+       JEQ  C7LS9
+       INC  R2
+       JMP  C7LS1
+C7LS9  CLR  R0
+       MOVB R0,*R2
+       MOV  R2,@CMLP
+       B    *R11
+* the message as a question, "? Y/N": not Y, back to the keys; Y, "Please wait..."
+C7YN   DECT R10
+       MOV  R11,*R10
+       LI   R1,CMQYN
+       BL   @C7FH
+       DATA CMLSTR
+       BL   @C7FH
+       DATA CMASK
+       MOV  R0,R0
+       JNE  C7YN1
+       BL   @C7GO
+       DATA >6008,CMRDRW
+C7YN1  LI   R1,CMMWT
+       BL   @C7FH
+       DATA CMMSG
+       MOV  *R10+,R11
+       B    *R11
+* the cursor's file, or "n files" if more are marked, after the message
+C7WHO  DECT R10
+       MOV  R11,*R10
+       MOV  @CMONE,R0
+       JEQ  C7WH1
+       MOV  @CMRCUR,R1
+       SLA  R1,4
+       AI   R1,CMCAT
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       JMP  C7WH2
+C7WH1  MOV  @CMSEL,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMTFLS
+       BL   @C7FH
+       DATA CMLSTR
+C7WH2  MOV  *R10+,R11
+       B    *R11
+
+* the start (FARX from bank 4, so only shared routines): "COMMANDER IS LOADING",
+* the font of 4A DOS on 32-126 (font4ados.py), its inverse characters made again
+CMLOAD DECT R10
+       MOV  R11,*R10
+       BL   @CLS
+       LI   R3,CFLDT
+       BL   @DRAWL
+       LI   R0,PATTAB+256
+       LI   R1,CM4DOS
+       LI   R2,95*8
+       BL   @VMBW
+       LI   R5,CMINVP                 * as VINIT: each pair, the pattern inverted
+CMLF1  MOVB *R5+,R0
+       JEQ  CMLF9
+       SRL  R0,8
+       SLA  R0,3
+       AI   R0,PATTAB
+       LI   R1,BTMP
+       LI   R2,8
+       BL   @VMBR
+       LI   R1,BTMP
+       LI   R2,4
+CMLF2  INV  *R1+
+       DEC  R2
+       JNE  CMLF2
+       MOVB *R5+,R0
+       SRL  R0,8
+       SLA  R0,3
+       AI   R0,PATTAB
+       LI   R1,BTMP
+       LI   R2,8
+       BL   @VMBW
+       JMP  CMLF1
+CMLF9  MOV  *R10+,R11
+       B    *R11
+       COPY "cm4dos.a99"
+       COPY "cinv7.a99"
 
        .ifdef ITALIAN
        COPY "cmf_it.a99"

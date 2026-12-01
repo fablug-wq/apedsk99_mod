@@ -77,16 +77,8 @@ CMID1  LI   R1,CMQDEL                 * "Delete NAME? Y/N"
        LI   R1,CMNAME
        BL   @C6FH
        DATA CMLSTR
-       LI   R1,CMQYN
-       BL   @C6FH
-       DATA CMLSTR
-       BL   @C6FH
-       DATA CMASK
-       MOV  R0,R0
-       JNE  CMID2
-       BL   @C6GO
-       DATA >6008,CMRDRW
-CMID2  LI   R0,>2000                  * RDSK
+       BL   @C6YN
+       LI   R0,>2000                  * RDSK
        CLR  R2
        BL   @C6FH
        DATA CMNCMN
@@ -100,6 +92,10 @@ CMID3  BL   @C6FH
        DATA >6008,CMAFT
 * R: rename the image (NDSK: it must be mounted), then mounted again
 CMIREN BL   @CMIMGM
+       LI   R0,CMNAME                 * the old name kept
+       LI   R1,CMNAM2
+       BL   @C6FH
+       DATA CMSCPY
        BL   @C6FH
        DATA CMLCLR
        LI   R1,CMQNEW                 * "New name: "
@@ -121,7 +117,20 @@ CMIR1  BL   @C6FH
        LI   R1,CMMRES                 * "TEMP and BLANK are kept for the commander."
        BL   @C6GO
        DATA >6008,CMMSGL
-CMIR2  LI   R0,>1100                  * NDSK
+CMIR2  BL   @C6FH                     * "Rename OLD to NEW? Y/N"
+       DATA CMLCLR
+       LI   R1,C6QREN
+       BL   @C6LS
+       LI   R1,CMNAM2
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,C6QTO
+       BL   @C6LS
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6YN
+       LI   R0,>1100                  * NDSK
        MOV  @CMDD,R2
        BL   @C6FH
        DATA CMNCMN
@@ -141,6 +150,20 @@ CMIR3  LI   R0,>1000                  * MDSK the new name
 
 * P: protect / unprotect the image (PDSK / UDSK: it must be mounted)
 CMIPRO BL   @CMIMGM
+       BL   @C6FH                     * "Protect NAME? Y/N" / "Unprotect"
+       DATA CMLCLR
+       MOV  @CMDD,R5
+       LI   R1,C6QPRO
+       MOVB @CMMPR-1(R5),R0
+       CB   R0,@C6P
+       JNE  CMIP0
+       LI   R1,C6QUNP
+CMIP0  BL   @C6LS
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6YN
+       MOV  @CMDD,R5
        LI   R0,>0100                  * PDSK
        MOVB @CMMPR-1(R5),R1
        CB   R1,@C6P
@@ -163,9 +186,16 @@ CMIP2  MOV  R5,@CMRDSK
 
 * U: the image to the FTP server (FPUT)
 CMIPUT BL   @CMIMG
-       LI   R1,CMMWT                  * "Please wait..."
+       BL   @C6FH                     * "Send NAME to the FTP server? Y/N"
+       DATA CMLCLR
+       LI   R1,C6QPUT
+       BL   @C6LS
+       LI   R1,CMNAME
        BL   @C6FH
-       DATA CMMSG
+       DATA CMLSTR
+       LI   R1,C6QFT1
+       BL   @C6LS
+       BL   @C6YN
        LI   R0,>2200
        CLR  R2
        BL   @C6FH
@@ -211,6 +241,16 @@ CMIGET BL   @CMINF_
        DATA >6008,CMRDRW
 CMIG1  BL   @C6FH
        DATA CMTYPED
+       BL   @C6FH                     * "Get NAME from the FTP server? Y/N"
+       DATA CMLCLR
+       LI   R1,C6QGET
+       BL   @C6LS
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,C6QFT2
+       BL   @C6LS
+       BL   @C6YN
        BL   @CMFIND                   * in this folder? Overwrite, Y/N
        MOV  R0,R0
        JEQ  CMIG2
@@ -288,7 +328,15 @@ CMIN_2 BL   @CMFIND                   * that name here already
        LI   R0,6
        BL   @C6GO
        DATA >6008,CMERR
-CMIN_3 LI   R0,CMNAME                 * keep it: CMNAME is used for BLANK
+CMIN_3 BL   @C6FH                     * "Create the image NAME? Y/N"
+       DATA CMLCLR
+       LI   R1,C6QNEW
+       BL   @C6LS
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6YN
+       LI   R0,CMNAME                 * keep it: CMNAME is used for BLANK
        LI   R1,CMNAM2
 CMIN_4 MOVB *R0+,*R1+
        JNE  CMIN_4
@@ -421,7 +469,23 @@ CMMV7  BL   @C6FH                 * the folder to
        JNE  CMMV8
        BL   @C6GO
        DATA >6008,CMRDRW
-CMMV8  LI   R1,CMDST                  * CDIR there: TEMP? the name?
+CMMV8  BL   @C6FH                     * "Move NAME to FOLDER? Y/N" / "Copy"
+       DATA CMLCLR
+       LI   R1,C6QCPY
+       MOV  @CMMV,R0
+       JEQ  CMMV8A
+       LI   R1,C6QMOV
+CMMV8A BL   @C6LS
+       LI   R1,CMSRN
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,C6QTO
+       BL   @C6LS
+       LI   R1,CMDST
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6YN
+       LI   R1,CMDST                  * CDIR there: TEMP? the name?
        BL   @C6FH
        DATA CMCDIR
        CI   R0,>FF
@@ -696,3 +760,39 @@ C6SP   TEXT ' '
 C6P    TEXT 'p'
        EVEN
 C6TEN  DATA 10
+
+* a string of this bank after the message (CMLSTR reads bank 4 only)
+C6LS   MOV  @CMLP,R2
+C6LS1  CI   R2,CMLINE+40
+       JHE  C6LS9
+       MOVB *R1+,*R2
+       JEQ  C6LS9
+       INC  R2
+       JMP  C6LS1
+C6LS9  CLR  R0
+       MOVB R0,*R2
+       MOV  R2,@CMLP
+       B    *R11
+* the message as a question, "? Y/N": not Y, back to the keys; Y, "Please wait..."
+C6YN   DECT R10
+       MOV  R11,*R10
+       LI   R1,CMQYN
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6FH
+       DATA CMASK
+       MOV  R0,R0
+       JNE  C6YN1
+       BL   @C6GO
+       DATA >6008,CMRDRW
+C6YN1  LI   R1,CMMWT
+       BL   @C6FH
+       DATA CMMSG
+       MOV  *R10+,R11
+       B    *R11
+
+       .ifdef ITALIAN
+       COPY "cmi_it.a99"
+       .else
+       COPY "cmi_en.a99"
+       .endif

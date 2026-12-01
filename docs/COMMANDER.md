@@ -2,7 +2,11 @@
 
 A two-panel manager for APEDSK99 in the spirit of Norton Commander, in the same cartridge as APEDSK TERMINAL: the third entry of the TI menu (`3 FOR APEDSK COMMANDER`). It does what the APEDSK99 CALLs do (mount, protect, rename, delete images, FTP) and works on the files inside the images.
 
-It needs the 32K expansion and APEDSK99 with either DSR (without the card: `The commander cannot start:` and why); the network commands of the terminal are not needed (only FTP uses the network). FCTN+= goes back to the title screen.
+It needs the 32K expansion and APEDSK99 with either DSR (without the card: `The commander cannot start:` and why); the network commands of the terminal are not needed (only FTP uses the network), and Jochen Buur's original firmware 0.12s is enough (its SMAP lists the folders one a row, `NAME/`: read as well; `test_commander_original_firmware`). FCTN+= goes back to the title screen.
+
+At the start `COMMANDER IS LOADING / PLEASE WAIT...` stays while the lists are read. The characters 32–126 are those of 4A DOS (`ROM/font4ados.py`: true lower case with descenders), loaded over the console's, and the inverse characters are made from them; the terminal keeps its own font.
+
+**Every change is asked first**, `... ? Y/N` on the information row, Y goes on with `Please wait...`, any other key changes nothing: deleting, renaming, protecting, FTP put and get, a new image, moving and copying an image, pasting, the volume name, saving the favourites. The slow steps without a question (DSK 1/2/3, opening a folder or the root, mounting) show `Please wait...` too.
 
 ## The screen
 
@@ -11,6 +15,7 @@ It needs the 32K expansion and APEDSK99 with either DSR (without the card: `The 
 | ![the root](screenshots/c01-root.png) | ![mounting](screenshots/c02-mount.png) |
 | ![files marked](screenshots/c03-files.png) | ![a BASIC program](screenshots/c05-basic.png) |
 | ![moving an image](screenshots/c09-move.png) | ![favourites](screenshots/c10-favourites.png) |
+| ![a question](screenshots/c12-confirm.png) | ![the start](screenshots/c00-loading.png) |
 
 The screenshots come from `ROM/cmshots.py` (the emulated console, the disk images of the tests).
 
@@ -108,8 +113,8 @@ Banks 4-7 of the cartridge ROM:
 |---|---|---|
 | 4 | `cmdr.a99`, `cinv.a99`, `cmd_*.a99` | the screen, the panels, the lists (SMAP, LDIR, the catalog), mounting, the routines and texts the other banks use |
 | 5 | `cmdv.a99`, `cmv_*.a99` | the viewer, printing, running E/A 5, the help |
-| 6 | `cmimg.a99` | the image commands |
-| 7 | `cmfile.a99`, `cmf_*.a99` | the file commands, the disk information, the favourites |
+| 6 | `cmimg.a99`, `cmi_*.a99` | the image commands and their questions |
+| 7 | `cmfile.a99`, `cmf_*.a99`, `cm4dos.a99`, `cinv7.a99` | the file commands, the disk information, the favourites, the start (the 4A DOS font, the inverse characters) |
 
 The texts come from `cmtext.py` (English and Italian, written by `build.sh`). Banks 6 and 7 call the routines of bank 4 through two short routines that are the first bytes of banks 4, 6 and 7, so they are at the same address in each: `BL @C6FH / DATA routine` calls one and comes back, `BL @C6GO / DATA >6008, routine` jumps to it. The strings stay in bank 4 and only bank 4's routines read them. Bank 5 is called with `FARX` from the shared code.
 

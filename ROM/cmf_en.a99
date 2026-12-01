@@ -19,4 +19,23 @@ CFTNO  TEXT 'no'
        BYTE 0
 CFTYES TEXT 'yes'
        BYTE 0
+C7QPAS TEXT 'Paste '
+       BYTE 0
+C7QON  TEXT ' on DSK'
+       BYTE 0
+C7QREN TEXT 'Rename '
+       BYTE 0
+C7QTO  TEXT ' to '
+       BYTE 0
+C7QPRO TEXT 'Protect/unprotect '
+       BYTE 0
+C7QVOL TEXT 'Rename the volume to '
+       BYTE 0
+C7QSAV TEXT 'Save to DSK1.APEFAV? Y/N'
+       BYTE 0
+CFLD0  TEXT 'COMMANDER IS LOADING'
+       BYTE 0
+CFLD1  TEXT 'PLEASE WAIT...'
+       BYTE 0
        EVEN
+CFLDT  DATA 11*40+10,CFLD0,13*40+13,CFLD1,>FFFF
