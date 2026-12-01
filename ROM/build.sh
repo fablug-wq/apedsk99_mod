@@ -46,6 +46,31 @@ for bank in range(8):
     assert len(d) <= 8192, "%s bank %d too large: %d bytes" % (name, bank, len(d))
     print("%s bank %d: %d bytes used, %d free" % (os.path.basename(name), bank, len(d), 8192 - len(d)))
     out += d + b"\xff" * (8192 - len(d))
+# bank 8: 4A DOS APEDSK's ROM; 9-15 empty (128K: FinalGROM 99 takes powers of two)
+d = open("4ados/4ADOSC.BIN", "rb").read()
+assert len(d) == 8192
+out += d + b"\xff" * (7 * 8192)
 open(name, "wb").write(out)
 PY
+# the GROM: 4A DOS's, with the menu of grom.gpl (START, STARTC from the listing)
+if [ -z "$1" ]; then
+    GA=${XDT99:+$XDT99/}xga99.py
+    GA=$(command -v $GA || echo $GA)
+    eval $(python3 -c 'import sys
+for l in open("apeterm.lst"):
+    f = l.split()
+    if len(f) > 4 and f[4] in ("START", "STARTC"):
+        print("%s=%d" % (f[4], int(f[1], 16)))')
+    python3 "$GA" -q -D START=$START STARTC=$STARTC -o "$W/g.bin" grom.gpl
+    python3 - "$W/g.bin" "${OUT%8.bin}G.bin" <<'PY'
+import sys
+g = bytearray(open("4ados/4ADOSG.BIN", "rb").read())
+menu = open(sys.argv[1], "rb").read()
+assert not any(g[0x780:0x780 + len(menu)]), "the GROM's free space is not free"
+g[0x780:0x780 + len(menu)] = menu
+g[6:8] = (0x6780).to_bytes(2, "big")                 # the program list
+open(sys.argv[2], "wb").write(g)
+print("%s: %d bytes, the menu at >6780 (%d bytes)" % (sys.argv[2], len(g), len(menu)))
+PY
+fi
 rm -rf "$W"

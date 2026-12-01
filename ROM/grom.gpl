@@ -1,0 +1,36 @@
+********************************************************************************
+* grom.gpl - the cartridge's GROM menu. The GROM is 4A DOS APEDSK's
+* (4ados/4ADOSG.BIN, from fablug-wq/4ADOS_APEDSK99, cart/menu): its font, its
+* launch and the ADSK module. Its program list is replaced by this one (the
+* free space from >6749; build.sh puts it at >6780 and the header at >6006),
+* so the menu is the same whatever ROM bank a reset left selected: each entry
+* selects its bank first. The console lists the chain backwards:
+*   2 FOR APEDSK TERMINAL, 3 FOR APEDSK 4ADOS, 4 FOR APEDSK COMMANDER
+* START, STARTC: from the ROM's listing (build.sh, -D).
+********************************************************************************
+       GROM >6000
+       AORG >0780
+MENU   DATA M2
+       DATA GOCMD
+       BYTE 16
+       TEXT 'APEDSK COMMANDER'
+M2     DATA M3
+       DATA GODOS
+       BYTE 12
+       TEXT 'APEDSK 4ADOS'
+M3     DATA 0
+       DATA GOTERM
+       BYTE 15
+       TEXT 'APEDSK TERMINAL'
+* bank 0, then the ROM's entry through XML >F0 (its address at >8300)
+GOTERM ST   >00,@>6000
+       DST  START,@>8300
+       XML  >F0
+GOCMD  ST   >00,@>6000
+       DST  STARTC,@>8300
+       XML  >F0
+* bank 8: 4A DOS's ROM; then its own start (>64E0: the ADSK module to the
+* 32K, LAUNCH: the font, the screen, XML >F0 to >62E0)
+GODOS  ST   >00,@>6010
+       B    >64E0
+       END

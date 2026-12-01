@@ -1,6 +1,6 @@
 # APEDSK COMMANDER
 
-A two-panel manager for APEDSK99 in the spirit of Norton Commander, in the same cartridge as APEDSK TERMINAL: the third entry of the TI menu (`3 FOR APEDSK COMMANDER`). It does what the APEDSK99 CALLs do (mount, protect, rename, delete images, FTP) and works on the files inside the images.
+A two-panel manager for APEDSK99 in the spirit of Norton Commander, in the same cartridge as APEDSK TERMINAL: the fourth entry of the TI menu (`4 FOR APEDSK COMMANDER`). It does what the APEDSK99 CALLs do (mount, protect, rename, delete images, FTP) and works on the files inside the images.
 
 It needs the 32K expansion and APEDSK99 with either DSR (without the card: `The commander cannot start:` and why); the network commands of the terminal are not needed (only FTP uses the network), and Jochen Buur's original firmware 0.12s is enough (its SMAP lists the folders one a row, `NAME/`: read as well; `test_commander_original_firmware`). FCTN+= goes back to the title screen.
 
@@ -100,7 +100,12 @@ Files are copied 16 sectors at a time through the VDP with the subprograms >14 a
 
 H switches to hexadecimal and back (the key row says the other mode: `H-HEX`, `H-TXT`); FCTN-E / FCTN-X scroll a line, with SHIFT a page; FCTN-9 goes back.
 
-**Running (CTRL-ENTER)** loads an E/A 5 memory image: `NAME`, then the next file (the last character + 1) while its flag says so, each read whole into the VDP (33 sectors at most) and copied to its address; the screen as the Editor/Assembler leaves it (graphics mode, the standard characters), then the start of the first file (`Loading...` on the message row meanwhile). While loading nothing of the 32K is used, as the program may fill it. The Editor/Assembler's utilities are not in memory: the few programs that use them do not run. A BASIC program says so. E/A 3 (object files) is not there yet.
+**Running (CTRL-ENTER)** first tells what the file is and asks `Run EA5 file NAME? Y/N` or `Run EA3 file NAME? Y/N`; anything else: `Not a program to run.` (a BASIC program: `A BASIC program: run it from BASIC.`). `Loading...` stays on the message row meanwhile.
+
+- **E/A 5** (PROGRAM with the 6-byte header): `NAME`, then the next file (the last character + 1) while its flag says so, each read whole into the VDP (33 sectors at most) and copied to its address; nothing of the 32K is used while loading, as the program may fill it.
+- **E/A 3** (DIS/FIX 80 object code, normal or compressed, as the TI Assembler or xas99 write it): relocatable code from >A000, a module after the other; absolute code only in >A000->FFFF (the commander's variables and stack are in >2000->3FFF: a file loading there is refused). REFs are resolved against the file's DEFs and VSBW, VMBW, VSBR, VMBR, VWTR, KSCAN, which the commander copies to >2000 (workspace >20BA, as the Editor/Assembler's) just before the start; any other REF (DSRLNK, GPLLNK...) is named and the program is not run. The start: tag 1 or 2, else the DEF `START`, else the first DEF.
+
+Then the screen as the Editor/Assembler leaves it (graphics mode, the standard characters) and the start. A load that fails says so; a key gives the commander again.
 
 ## Changing the DSR (FCTN-R)
 

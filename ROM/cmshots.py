@@ -31,7 +31,7 @@ def main():
             def shot(name):
                 m.frames(20)
                 m.screenshot(os.path.join(OUT, name))
-            m.menu(3)
+            m.menu(4)
             tr.wait_for(m, "COMMANDER IS LOADING", 300, step=1)
             m.frames(2)
             m.screenshot(os.path.join(OUT, "c00-loading.png"))

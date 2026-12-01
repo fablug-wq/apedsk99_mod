@@ -35,6 +35,10 @@ def power_on(*args, **kw):
     """a console whose 32K holds random bytes, as a real one does at power-up
     (the emulator clears it): nothing may rely on it being 0. APEDSK_RAM_SEED
     picks the bytes (1 by default)"""
+    if args and str(args[0]).endswith("8.bin") and "grom" not in kw:
+        g = str(args[0])[:-5] + "G.bin"                        # its GROM: the menu, 4A DOS
+        if os.path.exists(g):
+            kw["grom"] = g
     m = th.Machine(*args, **kw)
     rnd = random.Random(int(os.environ.get("APEDSK_RAM_SEED", "1")))
     m.poke(0x2000, bytes(rnd.randrange(256) for _ in range(0x2000)))
@@ -1366,9 +1370,37 @@ class TestRom(unittest.TestCase):
                 wait_for(m, "has no terminal", 300)
                 m.type(" ")                                            # back to the title
                 m.frames(120)
-                m.menu(3)                                              # the commander
+                m.menu(4)                                              # the commander
                 wait_for(m, "APEDSK COMMANDER", 300)                   # needs no network
 
+
+    def test_4ados(self):
+        """3 FOR APEDSK 4ADOS: the GROM's menu selects bank 8 (4A DOS APEDSK's ROM),
+        its APEDSK99 commands answer; Q resets with bank 8 still selected, and the
+        menu, being in the GROM, still starts the terminal and the commander"""
+        with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
+            m.frames(200)
+            m.type(" ")
+            m.frames(100)
+            self.assertEqual([r.strip() for r in rows(m) if "FOR" in r][-3:],
+                             ["2 FOR APEDSK TERMINAL", "3 FOR APEDSK 4ADOS", "4 FOR APEDSK COMMANDER"])
+            m.menu(3)
+            wait_for(m, "+ APEDSK99 commands", 900)
+            wait_for(m, "DSK1.>", 300)
+            m.type("SMAP\r")
+            wait_for(m, "1=DISKS/_APEDSK1", 600)
+            m.type("Q\r")
+            m.frames(300)
+            m.type(" ")
+            m.frames(100)
+            m.menu(2)
+            wait_for(m, "BBS LIST", 600)
+            m.press("FCTN", "=")
+            m.frames(300)
+            m.type(" ")
+            m.frames(100)
+            m.menu(4)
+            wait_for(m, "Help", 900)
 
     def test_no_apedsk(self):
         """no APEDSK99 in the box: a message, the card never touched, any key back"""
@@ -1379,7 +1411,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(rows(m)[3].strip(), "The terminal cannot start:")
             m.type(" ")
             m.frames(120)
-            m.menu(3)                                                  # the commander too
+            m.menu(4)                                                  # the commander too
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
             r = rows(m)
             self.assertEqual(r[0].strip(), "APEDSK COMMANDER")
@@ -1404,7 +1436,7 @@ class TestRom(unittest.TestCase):
         if server:
             card = (card[0], dict(card[1], server=server))
         m = cm_patch(power_on(rom, disk="NONE", cards=[card]))
-        m.menu(3)
+        m.menu(4)
         wait_for(m, "APEDSK COMMANDER", 300)
         m.frames(60)
         return m
@@ -1664,7 +1696,7 @@ class TestRom(unittest.TestCase):
         32-126 and the inverse characters made from it"""
         import font4ados, inverse
         with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
-            m.menu(3)
+            m.menu(4)
             wait_for(m, "COMMANDER IS LOADING", 300)
             self.assertIn("PLEASE WAIT...", rows(m)[13])
             wait_for(m, "APEDSK COMMANDER", 600)

@@ -44,10 +44,10 @@ Facts that matter for the program:
 
 ## The terminal program: APEDSK TERMINAL 1.2
 
-A 64K bank-switched cartridge ROM: eight 8K banks, non-inverted (a write to >6000 + 2 × n selects bank n), file name ending in 8. It has two entries in the TI menu: APEDSK TERMINAL (2) and APEDSK COMMANDER (3, below). Until 1.2 the ROM was 32K, four banks.
+A 128K bank-switched cartridge ROM (`ROM/APETERM8.bin`): 8K banks, non-inverted (a write to >6000 + 2 × n selects bank n), file name ending in 8; banks 0-3 the terminal, 4-7 the commander, 8 4A DOS APEDSK's ROM, 9-15 empty. With it a GROM (`ROM/APETERMG.bin`): 4A DOS APEDSK's, with the menu of `ROM/grom.gpl`. The menu is in the GROM, not in the ROM's header, so a reset with any bank selected (4A DOS's Q leaves bank 8) still shows it; each entry selects its bank, then starts: 2 FOR APEDSK TERMINAL, 3 FOR APEDSK 4ADOS, 4 FOR APEDSK COMMANDER (below). Until 1.2 the ROM was 32K, four banks, then 64K with the commander.
 
 - `ROM/APETERM8.bin`: English.
-- The Italian ROM comes from the same source: `ROM/build.sh it` makes `ROM/APETERMI8.bin` (not kept in the repository; the tests build it to check the Italian texts). The connection popup and the keys of the BBS list are in English in both.
+- The Italian texts are still in the source but no longer built or tested.
 - Older versions: `ROM/v0.2/` (8K, 40 columns, `DSK1.BBSLIST`), for loaders without banks.
 
 Sources:
@@ -272,9 +272,13 @@ In 80 columns (F18A): about 55,000 cycles for a packet of 31 bytes (each charact
 XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in about 1.3 seconds, with blocks of 128 or 1K, sectors written on the disk included: about 700 bytes a second. On the hardware the Arduino's time for each RECV and for the SD card comes on top.
 
 
+## APEDSK 4ADOS
+
+The third entry of the TI menu: 4A DOS (Monty Schmidt, 1987) with the APEDSK99 commands, as built by [fablug-wq/4ADOS_APEDSK99](https://github.com/fablug-wq/4ADOS_APEDSK99) (`cart/menu`: its files are in `ROM/4ados/`). Its ROM is bank 8 of the cartridge, its GROM the cartridge's GROM. The entry (`ROM/grom.gpl`) selects bank 8 and goes on with 4A DOS's own start (the ADSK module to the 32K, the font, the screen). Q resets to the title screen, with bank 8 still selected: the menu is in the GROM, so the three entries are there all the same. Tested on the emulated console (`test_4ados`: SMAP, Q, then the terminal and the commander), not yet on real hardware.
+
 ## APEDSK COMMANDER
 
-The third entry of the TI menu, in banks 4-7 of the same ROM: a two-panel manager for APEDSK99 (the SD card's folders and images on the left, the files of DSK1-3 on the right). It is described in [COMMANDER.md](COMMANDER.md).
+The fourth entry of the TI menu, in banks 4-7 of the same ROM: a two-panel manager for APEDSK99 (the SD card's folders and images on the left, the files of DSK1-3 on the right). It is described in [COMMANDER.md](COMMANDER.md).
 
 ## Testing
 

@@ -204,22 +204,12 @@ K.BACK EQU  15
        BANK ALL,>6000
        BYTE >AA,>01,>00,>00
        DATA 0
-       DATA PROGS
-       DATA 0
-       DATA 0
-* the console lists the chain backwards: 2 FOR APEDSK TERMINAL, 3 FOR APEDSK COMMANDER
-PROGS  DATA PROG2
-       DATA STARTC
-       BYTE 16
-       TEXT 'APEDSK COMMANDER'
-       EVEN
-PROG2  DATA 0
-       DATA START
-       BYTE 15
-       TEXT 'APEDSK TERMINAL'
-       EVEN
+       DATA 0                        * no programs here: the menu is in the GROM
+       DATA 0                        * (grom.gpl), whatever bank is selected,
+       DATA 0                        * 4A DOS's (8) too
 
-* both start in bank 0 (the checks of START0); CMODE says where to go next
+* both start in bank 0 (the checks of START0); CMODE says where to go next;
+* the GROM's menu selects bank 0, then XML >F0 here
 START  LIMI 0
        LWPI WS
        CLR  @CMODE                   * the BBS list
