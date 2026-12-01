@@ -880,7 +880,20 @@ CVRUN  DECT R10
        BL   @CVENT
        CI   R6,5
        JEQ  CVU1
-CVU0   LI   R1,CVTNEA                 * "Not an E/A 5 program."
+       CI   R6,1                      * DIS/FIX 80: E/A 3 object code?
+       JNE  CVU0
+       CB   @C.RLEN(R7),@CV80
+       JNE  CVU0
+       BL   @CVOBJ1
+       MOV  R0,R0
+       JNE  CVU0
+       LI   R1,CVQEA3                 * "Run EA3 file NAME? Y/N"
+       BL   @CVQRUN
+       MOV  R0,R0
+       JEQ  CVU99
+       BL   @CVLDM
+       B    @CVOLDR
+CVU0   LI   R1,CVTNEA                 * "Not a program to run."
        BL   @CVMSGT
        JMP  CVU99
 CVU1   CLR  @CVHEX                    * its first sectors: E/A 5? BASIC?
@@ -904,13 +917,11 @@ CVU4   MOV  @CVBASE+2,R0              * length 7-8198
        JL   CVU0
        CI   R0,8198
        JH   CVU0
-       LI   R0,CMINFR*40              * "Loading..." on the message row
-       LI   R1,>2000
-       LI   R2,40
-       BL   @VFILL
-       LI   R0,CMINFR*40+1
-       LI   R1,CVTLD
-       BL   @PRZ
+       LI   R1,CVQEA5                 * "Run EA5 file NAME? Y/N"
+       BL   @CVQRUN
+       MOV  R0,R0
+       JEQ  CVU99
+       BL   @CVLDM
        MOV  @CMVW,R1                  * the name -> VDP >0FC0, R6 its length
        LI   R0,>0FC0
        LI   R2,10
@@ -925,6 +936,40 @@ CVU5   CB   *R1+,@CVSP
 CVU6   MOVB @CMRDSK+1,R7              * R7 high = the disk
        B    @CVEA5                    * (no way back from here but an error)
 CVU99  MOV  *R10+,R11
+       B    *R11
+
+* "Loading..." on the message row
+CVLDM  MOV  R11,R9
+       LI   R0,CMINFR*40
+       LI   R1,>2000
+       LI   R2,40
+       BL   @VFILL
+       LI   R0,CMINFR*40+1
+       LI   R1,CVTLD
+       BL   @PRZ
+       B    *R9
+* R1 = "Run EA5 file " / "Run EA3 file ": + the name + "? Y/N" asked (CMASK of
+* bank 4) -> R0 = 1 Y
+CVQRUN DECT R10
+       MOV  R11,*R10
+       LI   R2,CMLINE
+CVQ1   MOVB *R1+,*R2+
+       JNE  CVQ1
+       DEC  R2
+       MOV  @CMVW,R1
+       LI   R3,10
+CVQ2   MOVB *R1+,R0
+       CB   R0,@CVSP
+       JEQ  CVQ3
+       MOVB R0,*R2+
+       DEC  R3
+       JNE  CVQ2
+CVQ3   LI   R1,CVQYN
+CVQ4   MOVB *R1+,*R2+
+       JNE  CVQ4
+       BL   @FARX
+       DATA >6008,CMASK,>600A
+       MOV  *R10+,R11
        B    *R11
 
 * the loader: R6 = the name's length, R7 high = the disk; R13 = the start
@@ -1366,4 +1411,305 @@ CVTSP2 TEXT '  '
        BYTE 0
 CVTDSK TEXT ' DSK'
        BYTE 0
+       EVEN
+
+********************************************************************************
+* CTRL-ENTER on a DIS/FIX 80 file: the E/A 3 loader (tagged object code, normal
+* or compressed). Relocatable code from >A000, each module after the one
+* before; absolute code only in >A000->FFFF (the commander's variables, its
+* stack and these tables are in >2000->3FFF). REFs: the DEFs of the file, or
+* VSBW VMBW VSBR VMBR VWTR KSCAN (cmutil.a99), copied to >2000 at the end. The
+* start: tag 1/2, else the DEF START, else the first DEF. A failure: a
+* message, a key, the commander again.
+********************************************************************************
+CVOLD  EQU  CV+506                    * the load address
+CVOBS  EQU  CV+508                    * the module's base
+CVONX  EQU  CV+510                    * the next module's base
+CVOEN  EQU  CV+512                    * the start (0 none yet)
+CVOND  EQU  CV+514                    * DEFs
+CVONR  EQU  CV+516                    * REFs
+CVOCM  EQU  CV+518                    * <> 0: compressed
+CVOREC EQU  >3700                     * a record (80)
+CVDTAB EQU  >2D80                     * DEFs: name (6), value; 8 each
+CVRTAB EQU  >3080                     * REFs: name (6), the chain; 8 each
+CVOMAX EQU  96
+
+* the first record: object code ('0' or >01 first)? -> R0 = 0 yes
+CVOBJ1 DECT R10
+       MOV  R11,*R10
+       BL   @CVOOPN
+       MOV  R0,R0
+       JNE  CVOB9
+       LI   R1,>0200
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CVOB8
+       LI   R0,VBUF
+       BL   @VRA
+       MOVB @VDPRD,R1
+       SETO R0
+       CB   R1,@CVZERO
+       JEQ  CVOB7
+       CB   R1,@CVONE
+       JNE  CVOB8
+CVOB7  CLR  R0
+CVOB8  DECT R10                       * (PABOP: R0-R4 lost)
+       MOV  R0,*R10
+       LI   R1,>0100                  * CLOSE
+       BL   @PABOP
+       MOV  *R10+,R0
+CVOB9  MOV  *R10+,R11
+       B    *R11
+* the file opened, DIS/FIX 80 sequential input -> R0 = error
+CVOOPN DECT R10
+       MOV  R11,*R10
+       BL   @CVPNM
+       LI   R1,>0004
+       LI   R2,80
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  *R10+,R11
+       B    *R11
+
+CVOLDR  LI   R0,>A000
+       MOV  R0,@CVONX
+       MOV  R0,@CVOBS
+       CLR  @CVOEN
+       CLR  @CVOND
+       CLR  @CVONR
+       CLR  @CVOCM
+       CLR  @CVOLD
+       BL   @CVOOPN
+       MOV  R0,R0
+       JEQ  CVOR0
+       LI   R1,CVTLER
+       B    @CVOFX
+CVOR0  LI   R1,>0200                  * a record -> CVOREC
+       BL   @PABOP
+       MOV  R0,R0
+       JEQ  CVOR1
+       B    @CVOEND                   * the end of the file without ':'
+CVOR1  LI   R0,VBUF
+       BL   @VRA
+       LI   R1,CVOREC
+       LI   R2,80
+CVOR2  MOVB @VDPRD,*R1+
+       DEC  R2
+       JNE  CVOR2
+       LI   R6,CVOREC
+CVOT0  CI   R6,CVOREC+80              * the tags of the record
+       JHE  CVOR0
+       MOVB *R6+,R3
+       SRL  R3,8
+       LI   R1,CVOTT
+CVOT1  MOV  *R1+,R2
+       JEQ  CVOBAD
+       C    R2,R3
+       JEQ  CVOT2
+       INCT R1
+       JMP  CVOT1
+CVOT2  MOV  *R1,R1
+       B    *R1
+CVOBAD LI   R1,CVTOTG                 * "Not E/A 3 object code."
+       B    @CVOFX
+CVOTT  DATA >01,CVTPC,'0',CVTP,'1',CVTE1,'2',CVTE2,'3',CVT3,'4',CVT4,'5',CVT5
+       DATA '6',CVT6,'7',CVT7,'8',CVT7,'9',CVT9,'A',CVTA,'B',CVTB,'C',CVTC
+       DATA 'F',CVOR0,':',CVOEND,0
+
+* a value: 4 hexadecimal digits, or 2 bytes when compressed -> R0 (R1, R2)
+CVOVAL MOV  @CVOCM,R0
+       JEQ  CVOV1
+       MOVB *R6+,R0
+       SWPB R0
+       MOVB *R6+,R0
+       SWPB R0
+       B    *R11
+CVOV1  CLR  R0
+       LI   R2,4
+CVOV2  SLA  R0,4
+       MOVB *R6+,R1
+       SRL  R1,8
+       AI   R1,-'0'
+       CI   R1,9
+       JLE  CVOV3
+       AI   R1,-7
+CVOV3  ANDI R1,15
+       A    R1,R0
+       DEC  R2
+       JNE  CVOV2
+       B    *R11
+* the value + the module's base
+CVOREL MOV  R11,R9
+       BL   @CVOVAL
+       A    @CVOBS,R0
+       B    *R9
+
+CVTPC  SETO @CVOCM                    * >01: the program's id, compressed
+CVTP   BL   @CVOVAL                   * 0: the length, the name (8)
+       MOV  @CVONX,@CVOBS
+       A    R0,@CVONX
+       INC  @CVONX
+       MOV  @CVONX,R0
+       ANDI R0,>FFFE
+       MOV  R0,@CVONX
+       AI   R6,8
+       B    @CVOT0
+CVTE1   BL   @CVOVAL                   * 1, 2: the start
+       JMP  CVT2B
+CVTE2   BL   @CVOREL
+CVT2B  MOV  R0,@CVOEN
+       B    @CVOT0
+CVT3   BL   @CVOREL                   * 3, 4: a REF's chain, the name
+       JMP  CVT4B
+CVT4   BL   @CVOVAL
+CVT4B  LI   R2,CVONR
+       LI   R3,CVRTAB
+       JMP  CVTADD
+CVT5   BL   @CVOREL                   * 5, 6: a DEF, the name
+       JMP  CVT6B
+CVT6   BL   @CVOVAL
+CVT6B  LI   R2,CVOND
+       LI   R3,CVDTAB
+CVTADD MOV  *R2,R1                    * the name (6) and R0 at the table's end
+       CI   R1,CVOMAX
+       JL   CVTAD1
+       LI   R1,CVTOMX                 * "Too many REFs or DEFs."
+       B    @CVOFX
+CVTAD1 SLA  R1,3
+       A    R3,R1
+       LI   R3,6
+CVTAD2 MOVB *R6+,*R1+
+       DEC  R3
+       JNE  CVTAD2
+       MOV  R0,*R1
+       INC  *R2
+       B    @CVOT0
+CVT7   BL   @CVOVAL                   * 7, 8: a checksum
+       B    @CVOT0
+CVT9   BL   @CVOVAL                   * 9, A: the load address
+       JMP  CVTAB
+CVTA   BL   @CVOREL
+CVTAB  MOV  R0,@CVOLD
+       B    @CVOT0
+CVTB   BL   @CVOVAL                   * B, C: a word
+       JMP  CVTCB
+CVTC   BL   @CVOREL
+CVTCB  MOV  @CVOLD,R1
+       CI   R1,>A000
+       JHE  CVTCC
+       LI   R1,CVTOLW                 * "It loads below >A000."
+       B    @CVOFX
+CVTCC  MOV  R0,*R1+
+       MOV  R1,@CVOLD
+       B    @CVOT0
+
+* the end: the file closed, the REFs, the start, the utilities, run
+CVOEND LI   R1,>0100
+       BL   @PABOP
+       CLR  R4                        * each REF
+CVOE1  C    R4,@CVONR
+       JHE  CVOE6
+       MOV  R4,R5
+       SLA  R5,3
+       AI   R5,CVRTAB                 * R5 = the REF
+       MOV  R5,R0
+       LI   R1,CVDTAB
+       MOV  @CVOND,R2
+       BL   @CVOFND                   * a DEF of the file?
+       JEQ  CVOE3
+       MOV  R5,R0
+       LI   R1,CVUTAB
+       LI   R2,6
+       BL   @CVOFND                   * a utility?
+       JEQ  CVOE3
+       LI   R1,CVTORF                 * "Unknown REF:" NAME
+       MOV  R5,R3
+       B    @CVOFY
+CVOE3  MOV  @6(R5),R1                 * the chain: each place gets the value
+CVOE4  MOV  R1,R1
+       JEQ  CVOE5
+       CI   R1,>A000
+       JL   CVOE5
+       MOV  *R1,R2
+       MOV  R0,*R1
+       MOV  R2,R1
+       JMP  CVOE4
+CVOE5  INC  R4
+       JMP  CVOE1
+CVOE6  MOV  @CVOEN,R13                * the start
+       JNE  CVOE8
+       LI   R0,CVTSTA                 * DEF START?
+       LI   R1,CVDTAB
+       MOV  @CVOND,R2
+       BL   @CVOFND
+       JEQ  CVOE7
+       MOV  @CVOND,R0                 * the first DEF
+       JEQ  CVOE9
+       MOV  @CVDTAB+6,R0
+CVOE7  MOV  R0,R13
+CVOE8  LI   R0,CVUTLR                 * the utilities to >2000
+       LI   R1,>2000
+       LI   R2,CVUEND-CVUVSB
+CVOE8B MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CVOE8B
+       B    @CVEA8
+CVOE9  LI   R1,CVTONE                 * "No start (DEF START)."
+       B    @CVOFX
+* the name R0 (6) in the table R1 of R2 entries (8 each) -> EQ, R0 = its value
+CVOFND MOV  R2,R2
+       JEQ  CVOF8
+CVOF1  MOV  R0,R7
+       MOV  R1,R8
+       LI   R3,6
+CVOF2  CB   *R7+,*R8+
+       JNE  CVOF3
+       DEC  R3
+       JNE  CVOF2
+       MOV  @6(R1),R0
+       CLR  R3                        * EQ (CLR, SETO: no status)
+       MOV  R3,R3
+       B    *R11
+CVOF3  AI   R1,8
+       DEC  R2
+       JNE  CVOF1
+CVOF8  SETO R3                        * NE
+       MOV  R3,R3
+       B    *R11
+* a failure: the message R1 on row 22 (and the name R3, 6, on row 23 with
+* CVOFY), a key, the commander again (the 32K may hold part of a program)
+CVOFX  CLR  R3
+CVOFY  LI   R10,STACK
+       MOV  R3,R4
+       MOV  R1,R5
+       LI   R0,22*40
+       LI   R1,>2000
+       LI   R2,80
+       BL   @VFILL
+       LI   R0,22*40+1
+       MOV  R5,R1
+       BL   @PRZ
+       MOV  R4,R4
+       JEQ  CVOFZ
+       LI   R0,23*40+1
+       MOV  R4,R1
+       LI   R2,6
+       BL   @VMBW
+CVOFZ  B    @CVEAY
+CVTSTA TEXT 'START '
+* the utilities: names, their vectors at >2000 (cmutil.a99)
+CVUTAB TEXT 'VSBW  '
+       DATA CVUVSB
+       TEXT 'VMBW  '
+       DATA CVUVMB
+       TEXT 'VSBR  '
+       DATA CVUVSR
+       TEXT 'VMBR  '
+       DATA CVUVMR
+       TEXT 'VWTR  '
+       DATA CVUVWT
+       TEXT 'KSCAN '
+       DATA CVUKSC
+CV80   BYTE 80
        EVEN

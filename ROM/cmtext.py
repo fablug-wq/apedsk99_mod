@@ -133,7 +133,13 @@ def bank4(lang):
 T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesistente."),("CVTLIN","Lines ","Righe "),("CVTOF"," of "," di "),
 ("CVTTRN"," (start only)"," (solo l'inizio)"),
 ("CVTPWT","Printing...","Stampo..."),("CVTPOK","Printed to PIO.","Stampato su PIO."),
-("CVTNEA","Not an E/A 5 program.","Non e' un programma E/A 5."),
+("CVTNEA","Not a program to run.","Non e' un programma da avviare."),
+("CVQEA5","Run EA5 file ","Avvio il file EA5 "),("CVQEA3","Run EA3 file ","Avvio il file EA3 "),("CVQYN","? Y/N","? Y/N"),
+("CVTOTG","Not E/A 3 object code: a key.","Non e' codice oggetto E/A 3: un tasto."),
+("CVTOMX","Too many REFs or DEFs: a key.","Troppi REF o DEF: un tasto."),
+("CVTOLW","It loads below >A000: a key.","Si carica sotto >A000: un tasto."),
+("CVTORF","Unknown REF (a key):","REF sconosciuto (un tasto):"),
+("CVTONE","No start (DEF START): a key.","Nessun avvio (DEF START): un tasto."),
 ("CVTBAS","A BASIC program: run it from BASIC.","Programma BASIC: avvialo dal BASIC."),
 ("CVTLD","Loading...","Carico..."),("CVTLER","Loading failed: press a key.","Caricamento fallito: premi un tasto."),
 ("CVM0","TEXT","TESTO"),("CVM1","HEX","HEX"),("CVM2","BASIC","BASIC"),("CVM3","BASIC MERGE","BASIC MERGE")]
@@ -148,7 +154,7 @@ H_EN=[(0," APEDSK COMMANDER - keys"),
 (15,"    + N     new image (BLANK on FTP)"),
 (17," Right: the files of a disk"),(18," {ENTER} {SPACE} mark [x]"),
 (19," {CTRL} C/X/V/A copy, cut, paste, all"),(20,"    + D/R/P delete, rename, protect"),
-(21,"    + L     print"),(22,"    + {SPACE} view"),(23,"    + {ENTER} run E/A 5")]
+(21,"    + L     print"),(22,"    + {SPACE} view"),(23,"    + {ENTER} run E/A 5 or E/A 3")]
 H_IT=H_EN
 # the viewer's key row: H shows the other mode
 CVKEYS = (" {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-HEX", " {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-TXT")

@@ -1594,11 +1594,42 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "X")
             m.frames(20)
             m.press("CTRL", "ENTER")                                   # RUNME: E/A 5
+            cm_yes(m, "Run EA5 file RUNME? Y/N")
             for _ in range(60):
                 if "EA5 RUN OK" in "".join(m.screen_text()):
                     break
                 m.frames(10)
             self.assertIn("EA5 RUN OK", "".join(m.screen_text()))
+
+    def test_commander_ea3(self):
+        """CTRL-ENTER: an E/A 3 object file (normal, compressed) asked "Run EA3 file
+        NAME? Y/N", loaded at >A000, its REF VMBW resolved, run; N: nothing; a REF
+        the loader does not know: said, then the commander again"""
+        for name, ok in (("OBJ", True), ("OBJC", True), ("OBJR", False)):
+            with self.commander() as m:
+                self.cm_folder(m, "GIOCHI")
+                self.cm_mount(m, "TOOLS", 2)
+                m.press("FCTN", "D")
+                for _ in range(["OBJ", "OBJC", "OBJR"].index(name)):
+                    m.press("FCTN", "X")
+                m.press("CTRL", "ENTER")
+                if name == "OBJ":
+                    cm_yes(m, "Run EA3 file OBJ? Y/N", "N")
+                    m.frames(30)
+                    self.assertNotIn("Run EA3", cm_rows(m)[20])
+                    m.press("CTRL", "ENTER")
+                cm_yes(m, "Run EA3 file %s? Y/N" % name)
+                if ok:
+                    for _ in range(90):
+                        if "EA3 RUN OK" in "".join(m.screen_text()):
+                            break
+                        m.frames(10)
+                    self.assertIn("EA3 RUN OK", m.screen_text()[0])
+                else:
+                    cm_wait(m, "Unknown REF (a key):", 900)
+                    self.assertIn("DSRLNK", cm_rows(m)[23])
+                    m.type(" ")
+                    cm_wait(m, "AID Help", 900)
 
     def test_commander_original_firmware(self):
         """Jochen Buur's firmware 0.12s, as imported (2dfc36d): its SMAP lists one folder
@@ -1877,7 +1908,7 @@ class TestRom(unittest.TestCase):
 
 
 # --- the commander's disk images (xdm99, xas99 of XDT99) and its screen ---
-CM_DIR = os.path.join(tempfile.gettempdir(), "apedsk-commander-fixtures")
+CM_DIR = os.path.join(tempfile.gettempdir(), "apedsk-commander-fixtures-2")
 CM_PROG = bytes.fromhex(              # SAVE of TI BASIC: 100 REM HELLO ... 130 FOR I=1 TO 2 STEP 1::NEXT I
     "00133795378637d700823797007837ab006e37bd006437cf138c49bec80131b1"
     "c80132b2c80131b5b5964900118441c0bec8023130b0c9006481c9008200119c"
@@ -1897,6 +1928,25 @@ L1     MOVB *R1+,R2
 L2     JMP  L2
 MSG    TEXT 'EA5 RUN OK'
        BYTE 0
+       END
+"""
+
+
+CM_EA3 = """       DEF  START
+       REF  VMBW
+START  LWPI WS
+       CLR  R0
+       LI   R1,MSG
+       LI   R2,10
+       BLWP @VMBW
+L2     JMP  L2
+WS     BSS  32
+MSG    TEXT 'EA3 RUN OK'
+       END
+"""
+CM_EA3R = """       DEF  START
+       REF  DSRLNK
+START  BLWP @DSRLNK
        END
 """
 
@@ -1928,6 +1978,11 @@ def cm_fixtures():
     run(xdm, "GAMES1.DSK", "-a", "prog.bin", "-n", "PROG", "-f", "PROGRAM")
     run(xdm, "GAMES1.DSK", "-a", "RUNME", "-f", "PROGRAM")
     run(xdm, "TOOLS.DSK", "--initialize", "DSSD", "-n", "TOOLS")
+    for name, text, opts in (("OBJ", CM_EA3, []), ("OBJC", CM_EA3, ["-C"]), ("OBJR", CM_EA3R, [])):
+        with open(os.path.join(CM_DIR, name.lower() + ".a99"), "w") as f:
+            f.write(text)
+        run(xas, "-R", *opts, name.lower() + ".a99", "-o", name)
+        run(xdm, "TOOLS.DSK", "-a", name, "-f", "DIS/FIX80")
     run(xdm, "BLANK.DSK", "--initialize", "DSSD", "-n", "BLANK")
     return True
 
@@ -1982,7 +2037,7 @@ def cm_action(m, n):
 def cm_yes(m, question, answer="Y"):
     """the question on the information row, answered; Y: "Please wait..." """
     cm_wait(m, question)
-    m.type(answer)
+    m.press(answer)                       # (not type: Y may start a program, no KSCAN after)
     m.frames(10)
 
 

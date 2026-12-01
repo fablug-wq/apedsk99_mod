@@ -679,6 +679,7 @@ PERIOD TEXT '.'
        .else
        COPY "cmv_en.a99"
        .endif
+       COPY "cmutil.a99"              * (last of the bank: XORG >2000)
        BANK 6
        COPY "cmimg.a99"
        BANK 7

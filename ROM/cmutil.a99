@@ -1,0 +1,57 @@
+********************************************************************************
+* APEDSK COMMANDER, bank 5, last: the Editor/Assembler's utilities as E/A 3
+* programs REF them (VSBW VMBW VSBR VMBR VWTR KSCAN), copied to >2000 by the
+* loader just before the start; assembled for >2000 (XORG), so nothing of the
+* bank may come after this file. Workspace >20BA, as the Editor/Assembler's.
+********************************************************************************
+CVUTLR
+       XORG >2000
+CVUVSB DATA >20BA,CVUSB1
+CVUVMB DATA >20BA,CVUMB1
+CVUVSR DATA >20BA,CVUSR1
+CVUVMR DATA >20BA,CVUMR1
+CVUVWT DATA >20BA,CVUWT1
+CVUKSC DATA >20BA,CVUKS1
+CVUSB1 BL   @CVUWA                    * caller's R0 = the address, R1 high
+       MOVB @2(R13),@>8C00
+       RTWP
+CVUMB1 BL   @CVUWA                    * R1 = the bytes, R2 how many
+       MOV  @2(R13),R1
+       MOV  @4(R13),R2
+       JEQ  CVUMB9
+CVUMB2 MOVB *R1+,@>8C00
+       DEC  R2
+       JNE  CVUMB2
+CVUMB9 RTWP
+CVUSR1 BL   @CVURA
+       MOVB @>8800,@2(R13)
+       RTWP
+CVUMR1 BL   @CVURA
+       MOV  @2(R13),R1
+       MOV  @4(R13),R2
+       JEQ  CVUMR9
+CVUMR2 MOVB @>8800,*R1+
+       DEC  R2
+       JNE  CVUMR2
+CVUMR9 RTWP
+CVUWT1 MOV  *R13,R0                   * >0RVV: VV to the register R
+       SWPB R0
+       MOVB R0,@>8C02
+       SWPB R0
+       ORI  R0,>8000
+       MOVB R0,@>8C02
+       RTWP
+CVUKS1 LWPI >83E0
+       BL   @>000E
+       LWPI >20BA
+       RTWP
+CVUWA  MOV  *R13,R0
+       ORI  R0,>4000
+       JMP  CVURA1
+CVURA  MOV  *R13,R0
+CVURA1 SWPB R0
+       MOVB R0,@>8C02
+       SWPB R0
+       MOVB R0,@>8C02
+       B    *R11
+CVUEND
