@@ -139,17 +139,16 @@ T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesis
 ("CVM0","TEXT","TESTO"),("CVM1","HEX","HEX"),("CVM2","BASIC","BASIC"),("CVM3","BASIC MERGE","BASIC MERGE")]
 # the help (AID): rows 0-23, {...} in inverse
 H_EN=[(0," APEDSK COMMANDER - keys"),
-(1," {FCTN} S/D   left / right panel"),(2,"        E/X   up / down (+{SHIFT}: page)"),
-(3,"        1/2/3 DSK1-3 on the right"),(4,"        F     favourites"),(5,"        R     change the DSR"),
-(6,"        I     disk information"),(7,"        9     back: the SD root, ESC"),(8,"        =     quit"),
-(9," Left: folders, disk images"),(10," {ENTER}        open a folder, mount"),
-(11," A-Z 0-9      filter ({FCTN} S, 4, 9)"),(12," {FCTN} A     delete, rename, protect"),
-(13,"        M/C   move, copy to a folder"),(14,"        ,/.   put on, get from FTP"),
-(15,"        N     new image (BLANK on FTP)"),
-(16," Right: the files of a disk"),(17," {ENTER} {SPACE}  mark [x]"),
-(18," {CTRL} C/X/V copy, cut, paste"),(19,"        D/R/P delete, rename, protect"),
-(20,"        A     all"),(21,"        {SPACE} view    L print"),(22,"        {ENTER} run E/A 5"),
-(23," Any key: back")]
+(2," {FCTN} S/D   left / right panel"),(3,"    + E/X   up / down (+{SHIFT}: page)"),
+(4,"    + 1/2/3 DSK1-3 on the right"),(5,"    + F     favourites"),(6,"    + R     change the DSR"),
+(7,"    + I     disk information"),
+(9," Left: folders, disk images"),(10," {ENTER}      open a folder, mount"),
+(11," A-Z 0-9    filter ({FCTN} S, 4, 9)"),(12," {FCTN} A     delete, rename, protect"),
+(13,"    + M/C   move, copy to a folder"),(14,"    + ,/.   put on, get from FTP"),
+(15,"    + N     new image (BLANK on FTP)"),
+(17," Right: the files of a disk"),(18," {ENTER} {SPACE} mark [x]"),
+(19," {CTRL} C/X/V copy, cut, paste"),(20,"    + D/R/P delete, rename, protect"),
+(21,"    + A     all"),(22,"    + {SPACE} view    L print"),(23,"    + {ENTER} run E/A 5")]
 H_IT=H_EN
 # the viewer's key row: H shows the other mode
 CVKEYS = (" {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-HEX", " {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-TXT")
