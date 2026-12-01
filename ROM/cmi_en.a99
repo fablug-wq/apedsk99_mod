@@ -23,6 +23,16 @@ C6QCPY TEXT 'Copy '
        BYTE 0
 C6QFLT TEXT 'Filter: '
        BYTE 0
-C6CUR  TEXT '_ FCTN-A clear ENTER'
+C6CUR  TEXT '_   FCTN-S/4/9'
+       BYTE 0
+C6ACT  TEXT ' Action '
+       BYTE 0
+C6ACTK TEXT 'ENTER ok  FCTN-9'
+       BYTE 0
+C6ADEL TEXT ' Delete'
+       BYTE 0
+C6AREN TEXT ' Rename'
+       BYTE 0
+C6APRO TEXT ' Protect'
        BYTE 0
        EVEN

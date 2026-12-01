@@ -23,6 +23,12 @@ C7QPAS TEXT 'Incollo '
        BYTE 0
 C7QON  TEXT ' sul DSK'
        BYTE 0
+C7QMOV TEXT 'Sposto '
+       BYTE 0
+C7QTOD TEXT ' nel DSK'
+       BYTE 0
+C7MCUT TEXT 'Tagliati: '
+       BYTE 0
 C7QREN TEXT 'Rinomino '
        BYTE 0
 C7QTO  TEXT ' in '

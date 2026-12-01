@@ -68,21 +68,32 @@ CVV3   BL   @KEY
        JEQ  CVV9
        CI   R0,K.UP
        JNE  CVV4
-       MOV  @CVTOP,R0
+       BL   @KMOD                     * with SHIFT: a page
+       MOV  @CVTOP,R1
        JEQ  CVV3
+       SRL  R0,1
+       JOC  CVV4A
        DEC  @CVTOP
        JMP  CVV2
+CVV4A  MOV  @CVLAST,R0                * as many lines as are shown back
+       S    R1,R0
+       S    R0,R1
+       JGT  CVV4B
+       CLR  R1
+CVV4B  MOV  R1,@CVTOP
+       JMP  CVV2
 CVV4   CI   R0,K.DOWN
-       JNE  CVV5
+       JNE  CVV6
+       BL   @KMOD
+       SRL  R0,1
+       JOC  CVV5
        MOV  @CVTOP,R0
        INC  R0
        C    R0,@CVN
        JHE  CVV3
        INC  @CVTOP
        JMP  CVV2
-CVV5   CI   R0,' '                    * a page
-       JNE  CVV6
-       MOV  @CVLAST,R0
+CVV5   MOV  @CVLAST,R0                * a page
        C    R0,@CVN
        JHE  CVV3
        C    R0,@CVTOP
@@ -707,7 +718,11 @@ CVDR9  MOV  @CVDI,@CVLAST
        LI   R1,CVTTRN
        BL   @CVPRZC
 CVDRA  LI   R0,23*40+1
-       LI   R1,CVTKEY
+       LI   R1,CVTKEY                 * "H-HEX", or "H-TXT" in hexadecimal
+       MOV  @CVHEX,R2
+       JEQ  CVDRB
+       LI   R1,CVTKYH
+CVDRB
        BL   @PRZ
        MOV  *R10+,R11
        B    *R11
@@ -889,7 +904,11 @@ CVU4   MOV  @CVBASE+2,R0              * length 7-8198
        JL   CVU0
        CI   R0,8198
        JH   CVU0
-       LI   R0,22*40+1                * "Loading..."
+       LI   R0,CMINFR*40              * "Loading..." on the message row
+       LI   R1,>2000
+       LI   R2,40
+       BL   @VFILL
+       LI   R0,CMINFR*40+1
        LI   R1,CVTLD
        BL   @PRZ
        MOV  @CMVW,R1                  * the name -> VDP >0FC0, R6 its length

@@ -394,6 +394,20 @@ KEY    LI   R0,>0500
        MOVB @KCODE,R0
        SRL  R0,8
 KY9    B    *R11
+* the modifiers held now, KSCAN does not tell them with FCTN (SHIFT) or with
+* ENTER and SPACE (CTRL): R0 = 1 SHIFT + 2 CTRL, from column 0 of the keyboard
+* (rows 5 and 6, 0 when down; R12 lost)
+KMOD   CLR  R0
+       LI   R12,>0024
+       LDCR R0,3
+       LI   R12,>0006
+       TB   5
+       JEQ  KMD1
+       INC  R0
+KMD1   TB   6
+       JEQ  KMD2
+       INCT R0
+KMD2   B    *R11
 
 ********************************************************************************
 * screen helpers

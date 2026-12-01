@@ -23,6 +23,12 @@ C7QPAS TEXT 'Paste '
        BYTE 0
 C7QON  TEXT ' on DSK'
        BYTE 0
+C7QMOV TEXT 'Move '
+       BYTE 0
+C7QTOD TEXT ' to DSK'
+       BYTE 0
+C7MCUT TEXT 'Cut: '
+       BYTE 0
 C7QREN TEXT 'Rename '
        BYTE 0
 C7QTO  TEXT ' to '

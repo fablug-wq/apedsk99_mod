@@ -86,6 +86,7 @@ CMLBAS EQU  CV+488                    * the left list as shown: its first entry 
 CMLALL EQU  CV+490                    * left: all the entries, the filter off
 CMFLN  EQU  CV+492                    * the filter: its characters, then them (10)
 CMFLS  EQU  CV+494
+CMCUTF EQU  CV+504                    * the clipboard: <> 0 cut (CTRL-X), so moved
 
 * --- the lists, in the 32K (the terminal's areas: it is not running)
 CMENT  EQU  >2D80                     * left: 24 bytes each, CMLMAX (up to >3E60;
@@ -163,10 +164,12 @@ CMLOOP LI   R10,STACK
        BL   @CMUPC
        LI   R1,CMKEYS                 * keys of both panels
        BL   @CMKEY
-       LI   R1,CMKEYL                 * of the left one
-       MOV  @CMPAN,R2
-       JEQ  CML2
        LI   R1,CMKEYR                 * of the right one
+       MOV  @CMPAN,R2
+       JNE  CML2
+       LI   R1,CMKEYL                 * of the left one; any other key: the
+       BL   @CMKEY                    * filter (a letter or a digit)
+       B    @ZFILT
 CML2   BL   @CMKEY
        JMP  CMLOOP
 
@@ -180,13 +183,30 @@ CMKEY  MOV  *R1+,R2
        B    *R3
 CMK9   B    *R11
 
+* the keys (KSCAN mode 5): FCTN 1 2 3 = 3 4 7, FCTN F R I A C M N , . = 123 91 63
+* 124 96 195 196 184 185; CTRL A C D L P R V X = 129 131 132 140 144 146 150 152
 CMKEYS DATA K.LEFT,CMGOL,K.RGHT,CMGOR,K.UP,CMUP,K.DOWN,CMDOWN
-       DATA '1',CMD1,'2',CMD2,'3',CMD3,K.QUIT,GOQUIT,K.AID,CMHELP,'F',ZFAV,'S',ZDSR,0
-CMKEYL DATA K.ENTR,CMLSEL,' ',CMLSEL,'D',ZIDEL,'R',ZIREN,'P',ZIPRO
-       DATA 'U',ZIPUT,'G',ZIGET,'N',ZINEW,'M',ZIMOV,'C',ZICPY,'|',ZFILT,0
-CMKEYR DATA K.ENTR,CMMARK,' ',CMMARK,'A',CMALL,'C',ZCOPY,'V',ZPAST
-       DATA 'D',ZFDEL,'R',ZFREN,'P',ZFPRO,'T',CMVIEW,'L',CMPRNT
-       DATA 'I',ZINFO,'X',CMRUN,0
+       DATA K.DEL,CMD1,K.INS,CMD2,K.ERAS,CMD3,K.QUIT,GOQUIT,K.AID,CMHELP
+       DATA 123,ZFAV,91,ZDSR,63,ZINFO,K.BACK,CMBRT,0
+CMKEYL DATA K.ENTR,CMLSEL,124,ZACT,195,ZIMOV,96,ZICPY,184,ZIPUT,185,ZIGET
+       DATA 196,ZINEW,0
+CMKEYR DATA K.ENTR,CMRKEY,' ',CMRKEY,129,CMALL,131,ZCOPY,152,ZCUT,150,ZPAST
+       DATA 132,ZFDEL,146,ZFREN,144,ZFPRO,140,CMPRNT,0
+* ENTER / SPACE: [x]; with CTRL, ENTER runs (E/A 5), SPACE shows the file
+CMRKEY MOV  R0,R5
+       BL   @KMOD
+       CI   R0,2
+       JL   CMRK1
+       CI   R5,K.ENTR
+       JNE  CMRK2
+       B    @CMRUN
+CMRK2  B    @CMVIEW
+CMRK1  B    @CMMARK
+* FCTN-9: the root of the SD card, in the left panel
+CMBRT  BL   @CMWAIT
+       BL   @CMRTL
+       CLR  @CMPAN
+       B    @CMRDRW
 
 * lower case -> upper case (R0)
 CMUPC  CI   R0,'a'
@@ -217,18 +237,30 @@ CMDN   MOV  R0,@CMRDSK
        BL   @CMRLD
        JMP  CMGOP
 
-* FCTN-E / FCTN-X: the cursor of the active panel; the list scrolls
+* FCTN-E / FCTN-X: the cursor of the active panel, with SHIFT a page; the
+* list scrolls
 CMUP   BL   @CMCUR                    * R1 = the cursor's address, R2 = entries
+       BL   @CMPGS
        MOV  *R1,R0
        JEQ  CMUD9
-       DEC  *R1
+       S    R5,R0
+       JGT  CMUP1
+       CLR  R0
+CMUP1  MOV  R0,*R1
        JMP  CMUD8
 CMDOWN BL   @CMCUR
+       BL   @CMPGS
        MOV  *R1,R0
        INC  R0
        C    R0,R2
        JHE  CMUD9
-       INC  *R1
+       DEC  R0
+       A    R5,R0
+       C    R0,R2
+       JL   CMDW1
+       MOV  R2,R0
+       DEC  R0
+CMDW1  MOV  R0,*R1
 CMUD8  BL   @CMSHOW
        BL   @CMDPAN
 CMUD9  B    @CMLOOP
@@ -242,6 +274,14 @@ CMCUR  LI   R1,CMLCUR
        MOV  @CMRN,R2
        LI   R3,CMRTOP
 CMC9   B    *R11
+* R5 = the step: 1, a page with SHIFT (R0, R7, R12 lost)
+CMPGS  MOV  R11,R7
+       BL   @KMOD
+       LI   R5,1
+       SRL  R0,1
+       JNC  CMPG9
+       LI   R5,CMLROW
+CMPG9  B    *R7
 * the cursor (R1) in sight: the top (R3) moves
 CMSHOW MOV  *R1,R0
        C    R0,*R3
@@ -722,39 +762,13 @@ CMTYPL TEXT '       '
        BYTE 0
 
 * the two rows of keys: the left panel's or the right one's, the keys in inverse
-CMDKEY DECT R10
-       MOV  R11,*R10
-       LI   R6,CMKL1
-       MOV  @CMPAN,R0
+CMDKEY LI   R1,CMKL                   * the two rows (cmtext.py: the inverse
+       MOV  @CMPAN,R0                 * characters in them already)
        JEQ  CMDK1
-       LI   R6,CMKR1
+       LI   R1,CMKR
 CMDK1  LI   R0,22*40
-       LI   R1,>2000
        LI   R2,80
-       BL   @VFILL
-       LI   R4,22*40+1
-CMDK2  MOV  *R6+,R1                   * (key, label) pairs, 0 at the row's end
-       JEQ  CMDK4
-       MOV  R4,R0
-       BL   @CMSTRL                   * R2 = the length
-       MOV  R2,R5
-       BL   @CMPINV
-       A    R5,R4
-       INC  R4
-       MOV  *R6+,R1
-       MOV  R4,R0
-       BL   @CMSTRL
-       MOV  R2,R5
-       BL   @PRZ
-       A    R5,R4
-       INC  R4
-       JMP  CMDK2
-CMDK4  CI   R4,23*40
-       JHE  CMDK9
-       LI   R4,23*40+1
-       JMP  CMDK2
-CMDK9  MOV  *R10+,R11
-       B    *R11
+       B    @VMBW
 * R1 = a string ending with 0 -> R2 = its length (keeps R0, R1)
 CMSTRL MOV  R1,R2
 CMSL1  CB   *R2+,@CMB0
@@ -1379,7 +1393,8 @@ CMRT2  MOVB *R1+,*R2+
        JNE  CMRT1
        LI   R4,1
        BL   @CMSORT
-CMRT9  MOV  *R10+,R11
+CMRT9  MOV  @CMLN,@CMLALL
+       MOV  *R10+,R11
        B    *R11
 
 * R1 = an image's name (10, spaces) -> CMPATH "FOLDER/NAME" (0 at the end)
@@ -2035,6 +2050,10 @@ ZFAV   BL   @CMGO
        DATA >600E,CMFAV
 ZFILT  BL   @CMGO
        DATA >600C,CMFILT
+ZACT   BL   @CMGO
+       DATA >600C,CMACT
+ZCUT   BL   @CMGO
+       DATA >600E,CMCUT
 ZDSR   BL   @CMGO
        DATA >600E,CMDSR
 ZFDEL  BL   @CMGO

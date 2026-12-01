@@ -1403,7 +1403,7 @@ class TestRom(unittest.TestCase):
         card = self.rig.card()
         if server:
             card = (card[0], dict(card[1], server=server))
-        m = power_on(rom, disk="NONE", cards=[card])
+        m = cm_patch(power_on(rom, disk="NONE", cards=[card]))
         m.menu(3)
         wait_for(m, "APEDSK COMMANDER", 300)
         m.frames(60)
@@ -1436,12 +1436,13 @@ class TestRom(unittest.TestCase):
             title = m0.screenshot()
         with self.commander() as m:
             r = cm_rows(m)
-            self.assertEqual(r[0], " APEDSK COMMANDER")
+            self.assertEqual(r[0].rstrip(), " APEDSK COMMANDER               AID Help")
             self.assertEqual(r[1].split(), ["1:_APEDSK1", "2:_APEDSK2", "3:_APEDSK3"])
             self.assertIn("DISKS/", r[2][:14])
             self.assertIn("DSK1 APEDSK1", r[2][14:])
             self.assertEqual([x[1:13].strip() for x in r[3:8]], ["..", "NETTEST", "_APEDSK1 1", "_APEDSK2 2", "_APEDSK3 3"])
-            self.assertEqual(r[22], " ENTER Mount M Move C Copy D Del")
+            self.assertEqual(r[22].rstrip(), " FCTN A-Action M-Move C-Copy N-New")
+            self.assertEqual(r[0].rstrip(), " APEDSK COMMANDER               AID Help")
             self.assertEqual(m.vram(2 * 40, 1)[0], 0xC9)                 # left active: double
             self.assertEqual(m.vram(2 * 40 + 14, 1)[0], 0xDA)
             self.cm_folder(m, "GIOCHI")
@@ -1459,8 +1460,9 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "D")
             m.frames(30)
             self.assertEqual(m.vram(2 * 40 + 14, 1)[0], 0xC9)            # right active
-            self.assertEqual(cm_rows(m)[22], " 1-3 DSK C Copy V Paste D Del R Ren")
-            m.type("1")
+            self.assertEqual(cm_rows(m)[22].rstrip(), "CTRL C-Copy X-Cut V-Paste D-Del R-Ren")
+            self.assertEqual(cm_rows(m)[23].rstrip(), "       SPACE-View ENTER-Run P-Prot L-Prt")
+            m.press("FCTN", "1")
             cm_wait(m, "DSK1 APEDSK1")
             m.press("FCTN", "=")
             m.frames(120)
@@ -1475,55 +1477,55 @@ class TestRom(unittest.TestCase):
             self.cm_mount(m, "GAMES1", 2)
             m.press("FCTN", "D")
             m.frames(20)
-            m.type("2")
+            m.press("FCTN", "2")
             cm_wait(m, "DSK2 TI-GAMES")
             m.type(" ")                                                # PROG, README
             m.type(" ")
             self.assertTrue(cm_rows(m)[3][15:18] == "[x]" and cm_rows(m)[4][15:18] == "[x]")
-            m.type("C")
+            m.press("CTRL", "C")
             cm_wait(m, "Copied: 2 files from DSK2")
-            m.type("2")                                                # not on the same disk
-            m.type("V")
+            m.press("FCTN", "2")                                       # not on the same disk
+            m.press("CTRL", "V")
             cm_wait(m, "Not on the same disk.")
-            m.type("1")
+            m.press("FCTN", "1")
             cm_wait(m, "DSK1 APEDSK1")
             d1 = os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK")
-            m.type("V")                                                # every change asked first
+            m.press("CTRL", "V")                                       # every change asked first
             cm_yes(m, "Paste 2 files on DSK1? Y/N", "N")
             self.assertEqual(cm_files(d1), [])
-            m.type("V")
+            m.press("CTRL", "V")
             cm_yes(m, "Paste 2 files on DSK1? Y/N")
             cm_wait(m, "Done.", 900)
             self.assertEqual(cm_files(d1), ["PROG", "README"])
             self.assertEqual(cm_extract(d1, "README"), cm_extract(os.path.join(self.rig.sd, "GIOCHI", "GAMES1.DSK"), "README"))
-            m.type("V")
+            m.press("CTRL", "V")
             cm_yes(m, "Paste 2 files on DSK1? Y/N")
             cm_wait(m, "PROG exists. Overwrite? Y/N")
             m.type("N")
             cm_wait(m, "README exists. Overwrite? Y/N")
             m.type("N")
             cm_wait(m, "Done.")
-            m.type("R")                                                # PROG -> PROG2
+            m.press("CTRL", "R")                                       # PROG -> PROG2
             cm_wait(m, "New name:")
             m.type("PROG2\r")
             cm_yes(m, "Rename PROG to PROG2? Y/N")
             cm_wait(m, "[ ] PROG2")
-            m.type("P")
+            m.press("CTRL", "P")
             cm_yes(m, "Protect/unprotect PROG2? Y/N")
             cm_wait(m, "PRG   2 P")
             self.assertEqual(cm_files(d1), ["PROG2", "README"])
-            m.type("D")
+            m.press("CTRL", "D")
             cm_wait(m, "Delete PROG2? Y/N")
             m.type("Y")
             cm_wait(m, "PROG2: error")                                  # protected
             m.press("FCTN", "X")
             m.frames(20)
-            m.type("D")
+            m.press("CTRL", "D")
             cm_wait(m, "Delete README? Y/N")
             m.type("Y")
             m.frames(200)
             self.assertEqual(cm_files(d1), ["PROG2"])
-            m.type("I")
+            m.press("FCTN", "I")
             cm_wait(m, "Protected")
             r = cm_rows(m)
             self.assertIn("APEDSK1", r[7])
@@ -1536,6 +1538,23 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "DSK1 MINE")
             with open(d1, "rb") as f:
                 self.assertEqual(f.read(10), b"MINE      ")
+            g1 = os.path.join(self.rig.sd, "GIOCHI", "GAMES1.DSK")       # CTRL-X: cut, so moved
+            m.press("FCTN", "2")
+            cm_wait(m, "DSK2 TI-GAMES")
+            m.press("FCTN", "X")
+            m.press("FCTN", "X")
+            m.frames(20)
+            m.press("CTRL", "X")                                       # RUNME
+            cm_wait(m, "Cut: 1 files from DSK2")
+            m.press("FCTN", "1")
+            cm_wait(m, "DSK1 MINE")
+            m.press("CTRL", "V")
+            cm_yes(m, "Move RUNME to DSK1? Y/N")
+            cm_wait(m, "Done.", 900)
+            self.assertEqual(cm_files(d1), ["PROG2", "RUNME"])
+            self.assertEqual(cm_files(g1), ["PROG", "README"])
+            m.press("CTRL", "V")
+            cm_wait(m, "Nothing copied: C first.")
 
     def test_commander_view(self):
         """T: a DIS/VAR file as text, a TI BASIC program listed, H the hexadecimal;
@@ -1547,7 +1566,7 @@ class TestRom(unittest.TestCase):
             m.frames(20)
             m.press("FCTN", "X")
             m.frames(20)
-            m.type("T")                                                # README
+            m.press("CTRL", "SPACE")                                   # README
             cm_wait(m, "DSK2.README")
             r = cm_rows(m)
             self.assertEqual(r[2:4], [" HELLO FROM THE TI", " SECOND LINE OF TEXT"])
@@ -1556,24 +1575,25 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "APEDSK COMMANDER")
             m.press("FCTN", "E")
             m.frames(20)
-            m.type("T")                                                # PROG
+            m.press("CTRL", "SPACE")                                   # PROG
             cm_wait(m, "DSK2.PROG")
             r = cm_rows(m)
             self.assertIn("BASIC", r[0])
             self.assertEqual(r[2:6], [" 100 REM  HELLO", ' 110 PRINT "A,B";X$;TAB(5)',
                                       " 120 IF A>=10 THEN 100 ELSE 130", " 130 FOR I=1 TO 2 STEP 1:: NEXT I"])
+            self.assertIn("H-HEX", cm_rows(m)[23])
             m.type("H")
-            cm_wait(m, "HEX")
+            cm_wait(m, "H-TXT")                                        # the other mode now
             self.assertEqual(cm_rows(m)[2], " 0000 00 13 37 95 37 86 37 D7 ..7.7.7.")
             m.press("FCTN", "9")
             cm_wait(m, "APEDSK COMMANDER")
-            m.type("X")
+            m.press("CTRL", "ENTER")
             cm_wait(m, "A BASIC program: run it from BASIC.")
             m.press("FCTN", "X")
             m.frames(20)
             m.press("FCTN", "X")
             m.frames(20)
-            m.press("X")                                               # RUNME: E/A 5
+            m.press("CTRL", "ENTER")                                   # RUNME: E/A 5
             for _ in range(60):
                 if "EA5 RUN OK" in "".join(m.screen_text()):
                     break
@@ -1604,7 +1624,7 @@ class TestRom(unittest.TestCase):
                 m.type("\r")
                 cm_wait(m, "GIOCHI/ ")
                 self.cm_mount(m, "GAMES1", 2)
-                m.type("2")
+                m.press("FCTN", "2")
                 cm_wait(m, "DSK2 TI-GAMES")
                 self.assertIn("README", "".join(cm_rows(m)))
 
@@ -1625,9 +1645,10 @@ class TestRom(unittest.TestCase):
             self.assertEqual(pat(inv[ord("A")]), bytes(b ^ 0xFF for b in a))
 
     def test_commander_filter(self):
-        """a folder of 121 images (more than the 96 of before), all listed; FCTN-A: the
-        filter keeps the images starting with what is typed, FCTN-S one back,
-        FCTN-A empty, ENTER keeps it, ENTER with nothing typed the whole list"""
+        """a folder of 121 images (more than the 96 of before), all listed; a letter starts
+        the filter, which keeps the images starting with what is typed, FCTN-S one
+        back, FCTN-4 empty, ENTER keeps it, ENTER with nothing typed or FCTN-9 the
+        whole list; SHIFT FCTN-X / E a page; FCTN-9 the root"""
         many = os.path.join(self.rig.sd, "MOLTE")
         if not os.path.isdir(many):
             os.makedirs(many)
@@ -1640,9 +1661,9 @@ class TestRom(unittest.TestCase):
         with self.commander() as m:
             self.cm_folder(m, "MOLTE")
             cm_wait(m, "121 images", 600)
-            m.press("FCTN", "A")
-            cm_wait(m, "Filter: _")
-            m.type("IMG1")
+            m.type("I")                                                # a letter starts it
+            cm_wait(m, "Filter: I_")
+            m.type("MG1")
             cm_wait(m, "Filter: IMG1_")
             self.assertIn("21 images", foot(m))
             self.assertEqual(cm_rows(m)[3][2:8], "IMG100")
@@ -1653,7 +1674,7 @@ class TestRom(unittest.TestCase):
             m.press("FCTN", "S")
             cm_wait(m, "Filter: IMG1_")
             self.assertIn("21 images", foot(m))
-            m.press("FCTN", "A")
+            m.press("FCTN", "4")                                       # CLEAR: empty
             cm_wait(m, "Filter: _")
             self.assertIn("121 images", foot(m))
             self.assertEqual(cm_rows(m)[3][2:8], "IMG001")             # no ".."
@@ -1667,15 +1688,33 @@ class TestRom(unittest.TestCase):
             m.type("\r")                                               # the keys work on it
             cm_yes(m, "Mount ZETA? 1,2,3 disk, other key NO", "3")
             cm_wait(m, "3:ZETA", 600)
-            m.press("FCTN", "A")
+            m.type("Z")
+            cm_wait(m, "Filter: Z_")
+            m.press("FCTN", "9")                                       # FCTN-9: all again
+            m.frames(30)
+            self.assertIn("121 images", foot(m))
+            m.type("I")
+            cm_wait(m, "Filter: I_")
+            m.press("FCTN", "S")
             cm_wait(m, "Filter: _")
             m.type("\r")                                               # nothing typed: all again
             m.frames(30)
             self.assertIn("121 images", foot(m))
             self.assertEqual(cm_rows(m)[3][2:4], "..")
+            m.press("FCTN", "SHIFT", "X")                              # a page down
+            m.frames(20)
+            self.assertEqual(cm_rows(m)[20][1:7], "IMG016")
+            m.press("FCTN", "SHIFT", "X")
+            m.frames(20)
+            self.assertEqual(cm_rows(m)[20][1:7], "IMG032")
+            m.press("FCTN", "SHIFT", "E")
+            m.frames(20)
+            self.assertEqual(cm_rows(m)[20][1:7], "IMG016")
+            m.press("FCTN", "9")                                       # the root
+            cm_wait(m, "SD / ", 600)
 
     def test_commander_dsr(self):
-        """S: the DSR typed by name (ADSR); the firmware restarts, the commander waits
+        """FCTN-R: the DSR typed by name (ADSR); the firmware restarts, the commander waits
         off the card and starts again; with APEDSKPR, L prints to PIO; a name that
         is not on the SD card: an error, no restart"""
         std = os.environ.get("APEDSK_DSR", "APEDSK99.DSR") == "APEDSK99.DSR"
@@ -1685,19 +1724,19 @@ class TestRom(unittest.TestCase):
             self.cm_mount(m, "GAMES1", 2)
 
             def readme():
-                m.type("2")
+                m.press("FCTN", "2")
                 cm_wait(m, "DSK2 TI-GAMES")
                 m.press("FCTN", "X")
                 m.frames(20)
 
             def dsr(name):
-                m.type("S")
+                m.press("FCTN", "R")
                 cm_wait(m, "DSR file (no .DSR):")
                 m.type(name + "\r")
 
             if std:                                                    # no PIO in the standard DSR
                 readme()
-                m.type("L")
+                m.press("CTRL", "L")
                 cm_wait(m, "No such device.", 600)
             dsr("NOPE")
             cm_wait(m, "DSR not found.", 900)
@@ -1710,7 +1749,7 @@ class TestRom(unittest.TestCase):
             self.cm_folder(m, "GIOCHI")
             self.cm_mount(m, "GAMES1", 2)
             readme()
-            m.type("L")                                                # README to PIO
+            m.press("CTRL", "L")                                       # README to PIO
             cm_wait(m, "Printed to PIO.", 1200)
             with open(os.path.join(self.rig.sd, "PRINT.TXT"), "rb") as f:
                 self.assertIn(b"HELLO FROM THE TI", f.read())
@@ -1722,7 +1761,7 @@ class TestRom(unittest.TestCase):
                 self.cm_folder(m, "GIOCHI")
                 self.cm_mount(m, "GAMES1", 2)
                 readme()
-                m.type("L")
+                m.press("CTRL", "L")
                 cm_wait(m, "No such device.", 600)
 
     def test_commander_images(self):
@@ -1733,16 +1772,16 @@ class TestRom(unittest.TestCase):
         with self.commander() as m:
             self.cm_folder(m, "GIOCHI")
             self.cm_mount(m, "GAMES1", 3)
-            m.type("P")
+            cm_action(m, 2)                                            # Protect
             cm_yes(m, "Protect GAMES1? Y/N")
             cm_wait(m, "1S/SD P")
             self.assertIn("free P", cm_rows(m)[19])
-            m.type("M")                                                # protected: not moved
+            m.press("FCTN", "M")                                       # protected: not moved
             cm_wait(m, "Protected image.")
-            m.type("P")
+            cm_action(m, 2)
             cm_yes(m, "Unprotect GAMES1? Y/N")
             m.frames(200)
-            m.type("M")
+            m.press("FCTN", "M")
             cm_wait(m, "To the folder:")
             cm_pick(m, "ARCHIVIO/")
             m.type("\r")
@@ -1755,7 +1794,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(cm_files(os.path.join(sd, "ARCHIVIO", "GAMES1.DSK")), ["PROG", "README", "RUNME"])
             self.assertIn("TEMP.DSK", os.listdir(self.rig.ftp))
             self.cm_mount(m, "TOOLS", 2)
-            m.type("C")                                                # copy: both
+            m.press("FCTN", "C")                                       # copy: both
             cm_wait(m, "To the folder:")
             cm_pick(m, "ARCHIVIO/")
             m.type("\r")
@@ -1763,21 +1802,23 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "Done.", 2000)
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "ARCHIVIO"))), ["GAMES1.DSK", "TOOLS.DSK"])
             self.assertIn("TOOLS.DSK", os.listdir(os.path.join(sd, "GIOCHI")))
-            m.type("R")
+            cm_action(m, 1)                                            # Rename
             cm_wait(m, "New name:")
             m.type("TEMP\r")
             cm_wait(m, "TEMP and BLANK are reserved names.")
-            m.type("R")
+            cm_action(m, 1)
+            cm_wait(m, "New name:")
             m.type("UTIL\r")
             cm_yes(m, "Rename TOOLS to UTIL? Y/N")
             cm_wait(m, "2:UTIL")
             with open(os.path.join(sd, "GIOCHI", "UTIL.DSK"), "rb") as f:
                 self.assertEqual(f.read(10), b"UTIL      ")
-            m.type("U")
+            m.press("FCTN", ",")
             cm_yes(m, "Send UTIL to the FTP server? Y/N")
             cm_wait(m, "UTIL sent to the FTP server.")
             self.assertIn("UTIL.DSK", os.listdir(self.rig.ftp))
-            m.type("N")
+            m.press("FCTN", "N")
+            cm_wait(m, "New name:")
             m.type("NEWONE\r")
             cm_yes(m, "Create the image NEWONE? Y/N")
             cm_wait(m, "Mount NEWONE? 1,2,3")
@@ -1785,12 +1826,12 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "1:NEWONE", 900)
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK", "UTIL.DSK"])
             cm_cursor(m, "UTIL")
-            m.type("D")
+            cm_action(m, 0)                                            # Delete
             cm_wait(m, "UTIL is on DSK2. Delete UTIL? Y/N")
             m.type("Y")
             cm_wait(m, "2:-")
             self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK"])
-            m.type("G")                                                # and back from the FTP server
+            m.press("FCTN", ".")                                       # and back from the FTP server
             cm_wait(m, "Get from FTP:")
             m.type("UTIL\r")
             cm_yes(m, "Get UTIL from the FTP server? Y/N")
@@ -1804,7 +1845,7 @@ class TestRom(unittest.TestCase):
         with self.commander() as m:
             self.cm_folder(m, "GIOCHI")
             cm_cursor(m, "TOOLS")
-            m.type("F")
+            m.press("FCTN", "F")
             cm_wait(m, "Favourites")
             m.type("A")
             cm_wait(m, "Mount GIOCHI/TOOLS? 1,2,3")
@@ -1816,7 +1857,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(cm_extract(os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK"), "APEFAV").strip(),
                              b"GIOCHI/TOOLS 3")
         with self.commander() as m:                                    # read at the start
-            m.type("F")
+            m.press("FCTN", "F")
             cm_wait(m, "GIOCHI/TOOLS")
             m.type("\r")
             cm_wait(m, "3:TOOLS")
@@ -1904,6 +1945,29 @@ def cm_rows(m):
         out.append("".join(CM_INV.get(b) or (chr(b) if 32 <= b < 127 else CM_BOX.get(b, "?"))
                            for b in m.vram(r * 40, 40)).rstrip())
     return out
+
+
+def cm_patch(m):
+    """m.press waits first for the commander to read the keys (KSCAN), as
+    m.type does: a key pressed while it works would be lost"""
+    press = m.press
+
+    def waiting(*names, **kw):
+        m.wait_input()
+        press(*names, **kw)
+    m.press = waiting
+    return m
+
+
+def cm_action(m, n):
+    """FCTN-A: the action n (0 Delete, 1 Rename, 2 Protect) chosen in the box"""
+    m.press("FCTN", "A")
+    cm_wait(m, "Action")
+    for _ in range(n):
+        m.press("FCTN", "X")
+        m.frames(10)
+    m.press("ENTER")
+    m.frames(10)
 
 
 def cm_yes(m, question, answer="Y"):

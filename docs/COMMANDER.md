@@ -16,12 +16,12 @@ At the start `COMMANDER IS LOADING / PLEASE WAIT...` stays while the lists are r
 | ![files marked](screenshots/c03-files.png) | ![a BASIC program](screenshots/c05-basic.png) |
 | ![moving an image](screenshots/c09-move.png) | ![favourites](screenshots/c10-favourites.png) |
 | ![a question](screenshots/c12-confirm.png) | ![the start](screenshots/c00-loading.png) |
-| ![the filter](screenshots/c13-filter.png) | |
+| ![the filter](screenshots/c13-filter.png) | ![the actions](screenshots/c14-action.png) |
 
 The screenshots come from `ROM/cmshots.py` (the emulated console, the disk images of the tests).
 
 ```
- APEDSK COMMANDER
+ APEDSK COMMANDER               AID Help
  1:GAMES1     2:TOOLS      3:-                 <- the images mounted on DSK1-3
 ╔ GIOCHI/ ═══╗┌ DSK2 TI-GAMES ─────────┐
 ║ ..         ║│[ ] PROG       PRG   2  │
@@ -30,30 +30,38 @@ The screenshots come from `ROM/cmshots.py` (the emulated console, the disk image
 ╚ 2 images ══╝└ 352 free ──────────────┘
  GAMES1    TI-GAMES   1S/SD                    <- the entry under the cursor, messages
 ──────────────────────────────────────────
- ENTER Mount M Move C Copy D Del               <- the keys of the active panel
- R Ren P Prot G/U FTP N New AID Help
+ FCTN A-Action M-Move C-Copy N-New             <- the keys of the active panel
+        ,/.-FTP  ENTER-Mount                      (FCTN, CTRL, the keys in inverse)
 ```
 
-The active panel has a double frame; FCTN-S / FCTN-D change panel, FCTN-E / FCTN-X move the cursor. AID shows all the keys. Every popup (picker, move, info, favourites, copy) has a double frame too.
+**Every key that changes something has FCTN or CTRL**, so a key typed by mistake does nothing; inside the boxes (favourites, the disk information, the actions) the plain letters stay. The modifier is written once a row; AID shows all the keys.
 
-**Left: the SD card.** At the root its folders (SMAP), in a folder `..` and its disk images (CDIR, LDIR), in alphabetical order, each with the DSK it is mounted on. The firmware has one level of folders under the root, names of at most 8 characters. ENTER or SPACE opens a folder, `..` goes back to the root.
+| Keys of both panels | |
+|---|---|
+| FCTN-S / FCTN-D | the left / right panel (the active one has a double frame) |
+| FCTN-E / FCTN-X | up / down; with SHIFT a page (SHIFT is read from the keyboard, as KSCAN gives the same code) |
+| FCTN-1 / 2 / 3 | DSK1-3 in the right panel |
+| FCTN-F | the favourites |
+| FCTN-R | change the DSR (below) |
+| FCTN-I | the disk of the right panel: volume, image, sectors, files, protection; N changes the volume name |
+| FCTN-9 | back to the root of the SD card; in questions, inputs and boxes it is ESC |
+| AID, FCTN-= | the keys; quit |
 
-**Right: the files of DSK1, DSK2 or DSK3** (keys 1, 2, 3), from the disk DSR's catalog: name, type, sectors, `P` protected. After a mount the right panel shows the disk just mounted.
+**Left: the SD card.** At the root its folders (SMAP), in a folder `..` and its disk images (CDIR, LDIR), in alphabetical order, each with the DSK it is mounted on. The firmware has one level of folders under the root, names of at most 8 characters. ENTER opens a folder, `..` goes back to the root.
+
+**Right: the files of DSK1, DSK2 or DSK3**, from the disk DSR's catalog: name, type, sectors, `P` protected. After a mount the right panel shows the disk just mounted.
 
 ## The images (left panel)
 
 | Key | |
 |---|---|
-| ENTER, SPACE | `Mount NAME? 1,2,3 disk, other key NO`: MDSK. An image already mounted: `NAME: image already mounted on DSKn` |
-| P | protect / unprotect (PDSK / UDSK: the image must be mounted) |
-| R | rename (NDSK: mounted; the TI volume name becomes the new name, as with CALL NDSK), then mounted again |
-| D | delete (RDSK), after Y; a mounted image is named in the question |
-| U | send to the FTP server (FPUT) |
-| G | get from the FTP server (FGET): the name typed; an image of that name in the folder: overwrite, Y/N |
-| N | a new image: `BLANK.DSK` (an empty, unprotected image kept on the FTP server) is fetched, mounted on the disk chosen, renamed (NDSK) and mounted again |
-| M, C | move / copy the image to another folder (it must be mounted; not a protected image) |
-| F | the favourites (both panels) |
-| FCTN-A | the filter: each character typed keeps only the images whose name starts with what is typed (`Filter: GA_` on the information row); FCTN-S takes the last one back, FCTN-A empties it; ENTER keeps the list so filtered for the other keys, ENTER with nothing typed shows the whole folder again |
+| ENTER | `Mount NAME? 1,2,3 disk, other key NO`: MDSK. An image already mounted: `NAME: image already mounted on DSKn`. On a folder: open it |
+| a letter, a digit | the filter: each character typed keeps only the entries whose name starts with what is typed (`Filter: GA_` on the information row; folders at the root too); FCTN-S takes the last one back, FCTN-4 (CLEAR) empties it; ENTER keeps the list so filtered for the other keys, ENTER with nothing typed or FCTN-9 shows all of it again |
+| FCTN-A | the actions on the image, in a box (FCTN-E/X, ENTER; FCTN-9 back): Delete (RDSK; a mounted image is named in the question), Rename (NDSK: mounted; the TI volume name becomes the new name, as with CALL NDSK; then mounted again), Protect / unprotect (PDSK / UDSK: mounted) |
+| FCTN-, | send to the FTP server (FPUT); the key with `<` |
+| FCTN-. | get from the FTP server (FGET): the name typed; an image of that name in the folder: overwrite, Y/N; the key with `>` |
+| FCTN-N | a new image: `BLANK.DSK` (an empty, unprotected image kept on the FTP server) is fetched, mounted on the disk chosen, renamed (NDSK) and mounted again |
+| FCTN-M, FCTN-C | move / copy the image to another folder (it must be mounted; not a protected image) |
 
 **Move and copy** go through the FTP server, the only way the firmware has to write a file in another folder:
 
@@ -69,34 +77,36 @@ If a step fails, the image in the first folder gets its name and volume back and
 
 | Key | |
 |---|---|
-| ENTER, SPACE | `[x]` on the file, the cursor down; A all, or none |
-| C | the marked files (or the cursor's) to the clipboard |
-| V | paste on this disk: not on the same disk; a file there already: overwrite, Y/N; the space checked first. If the disk of the copy has another image now, the clipboard is emptied: copy again |
-| D | delete, after Y (the protected ones are not) |
-| R | rename the cursor's file (subprogram >13) |
-| P | protect / unprotect each marked file (subprogram >12) |
-| T | view: see below |
-| L | print the viewer's lines to `PIO` (the APEDSKPR DSR, S to change to it: to the SD card and FTP; the standard DSR: `No such device.`) |
-| I | the disk: volume, image, sectors, files, protection; N changes the volume name |
-| X | run an E/A 5 program |
+| ENTER, SPACE | `[x]` on the file, the cursor down; CTRL-A all, or none |
+| CTRL-C | the marked files (or the cursor's) to the clipboard |
+| CTRL-X | the same, cut: the paste moves them (`Move n files to DSKn? Y/N`), each file deleted from its disk once copied; one not copied (an error, N to overwrite) or protected stays |
+| CTRL-V | paste on this disk: not on the same disk; a file there already: overwrite, Y/N; the space checked first. If the disk of the copy has another image now, the clipboard is emptied: copy again |
+| CTRL-D | delete, after Y (the protected ones are not) |
+| CTRL-R | rename the cursor's file (subprogram >13) |
+| CTRL-P | protect / unprotect each marked file (subprogram >12) |
+| CTRL-SPACE | view: see below |
+| CTRL-L | print the viewer's lines to `PIO` (the APEDSKPR DSR, FCTN-R to change to it: to the SD card and FTP; the standard DSR: `No such device.`) |
+| CTRL-ENTER | run an E/A 5 program |
+
+CTRL with ENTER and SPACE is read from the keyboard: KSCAN gives the plain codes.
 
 Files are copied 16 sectors at a time through the VDP with the subprograms >14 and >15 (as 4A DOS and XMODEM do), so every type keeps its type.
 
-**The viewer (T)** keeps up to 16K of the file:
+**The viewer (CTRL-SPACE)** keeps up to 16K of the file:
 
 - DIS/FIX, DIS/VAR: the records as text;
 - PROGRAM: a TI BASIC / Extended BASIC program is listed from its line table (the 8-byte header: the XOR of the line table's two ends, then the ends and the top); anything else in hexadecimal. A DIS/VAR 163 file of program lines (MERGE) is listed too;
 - INT/FIX, INT/VAR (also the long Extended BASIC programs, INT/VAR 254): hexadecimal.
 
-H switches to hexadecimal and back; FCTN-E / FCTN-X scroll a line, SPACE a page, FCTN-9 goes back.
+H switches to hexadecimal and back (the key row says the other mode: `H-HEX`, `H-TXT`); FCTN-E / FCTN-X scroll a line, with SHIFT a page; FCTN-9 goes back.
 
-**Running (X)** loads an E/A 5 memory image: `NAME`, then the next file (the last character + 1) while its flag says so, each read whole into the VDP (33 sectors at most) and copied to its address; the screen as the Editor/Assembler leaves it (graphics mode, the standard characters), then the start of the first file. While loading nothing of the 32K is used, as the program may fill it. The Editor/Assembler's utilities are not in memory: the few programs that use them do not run. A BASIC program says so. E/A 3 (object files) is not there yet.
+**Running (CTRL-ENTER)** loads an E/A 5 memory image: `NAME`, then the next file (the last character + 1) while its flag says so, each read whole into the VDP (33 sectors at most) and copied to its address; the screen as the Editor/Assembler leaves it (graphics mode, the standard characters), then the start of the first file (`Loading...` on the message row meanwhile). While loading nothing of the 32K is used, as the program may fill it. The Editor/Assembler's utilities are not in memory: the few programs that use them do not run. A BASIC program says so. E/A 3 (object files) is not there yet.
 
-## Changing the DSR (S, both panels)
+## Changing the DSR (FCTN-R)
 
 The name of the DSR file on the SD card is typed, without `.DSR` (`APEDSKPR` for the printer, `APEDSK99` back): no DSR name is in the ROM. The firmware runs ADSR: a name not found gives `DSR not found.` and nothing changes. Found, the firmware keeps it and restarts through its watchdog. From that reset to the start of its `setup()` its pins float, so the card's RAM (the DSR and the 32K) is out of reach; `setup()` then halts the TI, loads the DSR and lets it go. TI BASIC lives through this because by then it runs from the console; a program that keeps touching the card in those milliseconds stops. So after the command the commander runs only from its ROM (bank 7), with the workspace in the scratchpad, interrupts off and the VDP's frame flag as its clock, and touches nothing of the card for 3 seconds; then it waits for the DSR's >AA and starts again from the beginning. The restart brings back what the firmware has at power-on: the default images on DSK1–3 and the default folder, as after `CALL ADSR` in BASIC. The emulated console does not model the floating pins: the sequence is tested (`test_commander_dsr`), the hardware not yet.
 
-## The favourites (F)
+## The favourites (FCTN-F)
 
 A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: `FOLDER/NAME n`), read when the commander starts. In the box: ENTER mounts (CDIR there, MDSK, CDIR back), A adds the image under the left cursor (the disk asked), D deletes, S saves to `DSK1.APEFAV`, FCTN-9 back.
 

@@ -761,14 +761,13 @@ C6P    TEXT 'p'
        EVEN
 C6TEN  DATA 10
 
-* FCTN-A: the filter of the images. Each letter typed keeps only the images
-* whose name starts with what is typed (the list is in order: they are one
-* run of it, shown from CMLBAS); FCTN-A again empties it, FCTN-S takes the last
-* character back. ENTER: empty, the whole list again; else the list stays so.
-CMFILT MOV  @CMROOT,R0                * in a folder only
-       JEQ  CMFT0
-       BL   @C6GO
-       DATA >6008,CMLOOP
+* the filter: a letter or a digit typed in the left panel starts it, each
+* one more keeps only the entries whose name starts with what is typed (the
+* list is in order: they are one run of it, shown from CMLBAS). FCTN-S takes
+* the last one back, FCTN-4 (CLEAR) empties it; ENTER keeps the list so,
+* ENTER with nothing typed or FCTN-9 shows all of it again.
+CMFILT CLR  @CMFLN                    * R0: the key that started it
+       JMP  CMFT4
 CMFT0  CLR  @CMFLN
 CMFT1  BL   @CMFAPP                   * the list for the filter, drawn
        BL   @C6FH
@@ -786,7 +785,7 @@ CMFT1  BL   @CMFAPP                   * the list for the filter, drawn
        DATA CMMSHW
        BL   @C6FH
        DATA CMWKEY
-       CI   R0,'|'                    * FCTN-A: empty
+       CI   R0,K.CLR                  * FCTN-4: empty
        JEQ  CMFT0
        CI   R0,K.LEFT                 * FCTN-S: one back
        JNE  CMFT2
@@ -794,28 +793,38 @@ CMFT1  BL   @CMFAPP                   * the list for the filter, drawn
        JEQ  CMFT1
        DEC  @CMFLN
        JMP  CMFT1
-CMFT2  CI   R0,K.ENTR
-       JNE  CMFT3
+CMFT2  CI   R0,K.BACK                 * FCTN-9: all again
+       JEQ  CMFT8
+       CI   R0,K.ENTR
+       JNE  CMFT4
        MOV  @CMFLN,R0
        JNE  CMFT9
-       LI   R0,CMENT                  * empty: all of it, ".." too
+CMFT8  LI   R0,CMENT                  * all of it, ".." too
        MOV  R0,@CMLBAS
        MOV  @CMLALL,@CMLN
        CLR  @CMLCUR
        CLR  @CMLTOP
 CMFT9  BL   @C6GO
        DATA >6008,CMRDRW
-CMFT3  CI   R0,' '                    * a character of a name
-       JLE  CMFT1
-       CI   R0,'~'
-       JH   CMFT1
-       MOV  @CMFLN,R1
+CMFT4  CI   R0,'0'                    * a letter or a digit (upper case)
+       JL   CMFT6
+       CI   R0,'9'
+       JLE  CMFT5
+       CI   R0,'A'
+       JL   CMFT6
+       CI   R0,'Z'
+       JH   CMFT6
+CMFT5  MOV  @CMFLN,R1
        CI   R1,8
        JHE  CMFT1
        SWPB R0
        MOVB R0,@CMFLS(R1)
        INC  @CMFLN
        JMP  CMFT1
+CMFT6  MOV  @CMFLN,R1                 * another key: nothing typed yet, back to
+       JNE  CMFT1                     * the keys of the panel
+       BL   @C6GO
+       DATA >6008,CMLOOP
 * the filter applied: CMLBAS, CMLN = the run of the images starting with it
 CMFAPP MOV  @CMFLN,R1                 * CMFLS ends with 0
        CLR  R0
@@ -823,8 +832,12 @@ CMFAPP MOV  @CMFLN,R1                 * CMFLS ends with 0
        CLR  @CMLCUR
        CLR  @CMLTOP
        CLR  @CMLN
-       LI   R4,CMENT+24               * after ".."
+       LI   R4,CMENT+24               * after ".." (at the root: from the first)
        LI   R5,1
+       MOV  @CMROOT,R0
+       JEQ  CMFA1
+       LI   R4,CMENT
+       CLR  R5
        CLR  R6                        * the first of the run, 0 none yet
 CMFA1  C    R5,@CMLALL
        JHE  CMFA8
@@ -858,6 +871,81 @@ CMFA9  MOV  R6,@CMLBAS
 C6LA   TEXT 'a'
 C6LZ   TEXT 'z'
        EVEN
+
+* FCTN-A: the actions on the image under the cursor in a box, chosen with
+* FCTN-E/X and ENTER; FCTN-9 back
+CMACT  BL   @CMIMG                    * an image (R7, CMNAME)
+       LI   R0,8*40+10                * the frame: rows 8-14, columns 10-29
+       LI   R1,20
+       LI   R2,7
+       BL   @C6FH
+       DATA CMBOX
+       LI   R0,8*40+12                * the title on the frame
+       LI   R1,C6ACT
+       BL   @PRZ
+       LI   R0,13*40+12
+       LI   R1,C6ACTK
+       BL   @PRZ
+       CLR  @CMK
+CMAC1  CLR  @CMJ                      * the three, the chosen one in inverse
+CMAC2  MOV  @CMJ,R4
+       MOV  R4,R0
+       AI   R0,9
+       LI   R1,40
+       MPY  R0,R1
+       AI   R2,11
+       MOV  R2,@CMPADR
+       BL   @C6FH
+       DATA CMLCLR
+       MOV  @CMJ,R1
+       SLA  R1,1
+       MOV  @C6ACTT(R1),R1
+       BL   @C6LS
+       MOV  @CMPADR,R0
+       LI   R1,CMLINE
+       LI   R2,18
+       C    @CMJ,@CMK
+       JNE  CMAC3
+       BL   @C6FH
+       DATA CMPINV
+       JMP  CMAC4
+CMAC3  BL   @C6FH
+       DATA CMPPAD
+CMAC4  INC  @CMJ
+       MOV  @CMJ,R0
+       CI   R0,3
+       JL   CMAC2
+CMAC5  BL   @C6FH
+       DATA CMWKEY
+       CI   R0,K.UP
+       JNE  CMAC6
+       MOV  @CMK,R0
+       JEQ  CMAC5
+       DEC  @CMK
+       JMP  CMAC1
+CMAC6  CI   R0,K.DOWN
+       JNE  CMAC7
+       MOV  @CMK,R0
+       CI   R0,2
+       JHE  CMAC5
+       INC  @CMK
+       JMP  CMAC1
+CMAC7  CI   R0,K.BACK
+       JNE  CMAC8
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMAC8  CI   R0,K.ENTR
+       JNE  CMAC5
+       BL   @C6FH                     * the panels again, then the action
+       DATA CMDALL
+       MOV  @CMK,R0
+       JEQ  CMAC9
+       DEC  R0
+       JEQ  CMACA
+       B    @CMIPRO
+CMAC9  B    @CMIDEL
+CMACA  B    @CMIREN
+C6ACTT DATA C6ADEL,C6AREN,C6APRO
 
 * a string of this bank after the message (CMLSTR reads bank 4 only)
 C6LS   MOV  @CMLP,R2

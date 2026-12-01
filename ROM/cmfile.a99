@@ -22,8 +22,13 @@ C7FH   MOV  *R11+,R13                 * BL @..FH / DATA routine: calls a
        CLR  *R12
        B    *R11
 
-* C: the files to the clipboard (their disk and its image kept)
-CMCOPY BL   @C7FH
+* CTRL-X: as CTRL-C, and the paste removes them from here (a move)
+CMCUT  LI   R0,1
+       JMP  CMCOA
+* CTRL-C: the files to the clipboard (their disk and its image kept)
+CMCOPY CLR  R0
+CMCOA  MOV  R0,@CMCUTF
+       BL   @C7FH
        DATA CMSELS
        MOV  @CMSEL,R0
        JNE  CMCO0
@@ -65,11 +70,17 @@ CMCO4  MOVB R0,*R1
        JNE  CMCO4
        BL   @C7FH
        DATA CMDPAN
-       BL   @C7FH                 * "Copied: n files, DSKn"
+       BL   @C7FH                 * "Copied: n files, DSKn" / "Cut: "
        DATA CMLCLR
+       LI   R1,C7MCUT
+       MOV  @CMCUTF,R0
+       JNE  CMCO5
        LI   R1,CMMCPD
        BL   @C7FH
        DATA CMLSTR
+       JMP  CMCO6
+CMCO5  BL   @C7LS
+CMCO6
        MOV  @CMCLN,R0
        BL   @C7FH
        DATA CMLNUM
@@ -118,9 +129,12 @@ CMPA5  CLR  @CMCLN
        BL   @C7GO
        DATA >6008,CMMSGA
 CMPA6  BL   @C7FH                     * "Paste NAME on DSKn? Y/N" / "n files"
-       DATA CMLCLR
+       DATA CMLCLR                    * (cut: "Move ... to DSKn? Y/N")
        LI   R1,C7QPAS
-       BL   @C7LS
+       MOV  @CMCUTF,R0
+       JEQ  CMPA6C
+       LI   R1,C7QMOV
+CMPA6C BL   @C7LS
        MOV  @CMCLN,R0
        DEC  R0
        JNE  CMPA6A
@@ -136,7 +150,10 @@ CMPA6A MOV  @CMCLN,R0
        BL   @C7FH
        DATA CMLSTR
 CMPA6B LI   R1,C7QON
-       BL   @C7LS
+       MOV  @CMCUTF,R0
+       JEQ  CMPA6D
+       LI   R1,C7QTOD
+CMPA6D BL   @C7LS
        MOV  @CMRDSK,R0
        BL   @C7FH
        DATA CMLNUM
@@ -198,7 +215,12 @@ CMPB2  MOV  @12(R6),R0
        BL   @CMCPBX                 * the box: "DSKa -> DSKb", the name, n of m
        BL   @CMCPF                    * copy it -> R0 = error
        MOV  R0,R0
+       JNE  CMPB2E
+       MOV  @CMCUTF,R0                * cut: copied, so out of its disk
        JEQ  CMPB4
+       BL   @CMCDEL
+       JMP  CMPB4
+CMPB2E
        BL   @C7FH                 * stopped: say where
        DATA CMLCLR
        MOV  R6,R1
@@ -226,11 +248,35 @@ CMPB3  MOVB *R1+,*R2+
 CMPB4  AI   R6,16
        DEC  @CMJ
        JNE  CMPB2
-       BL   @C7FH
+       MOV  @CMCUTF,R0                * moved: nothing left to paste
+       JEQ  CMPB5
+       CLR  @CMCLN
+       CLR  @CMCUTF
+CMPB5  BL   @C7FH
        DATA CMRLD
        LI   R1,CMMDON
        BL   @C7GO
        DATA >6008,CMMSGA
+* cut: the clipboard's file R6 deleted from its disk (CMCLD); a protected one
+* stays (R6 kept)
+CMCDEL DECT R10
+       MOV  R11,*R10
+       DECT R10
+       MOV  R6,*R10
+       MOV  @CMRDSK,@CMSEC
+       MOV  @CMCLD,@CMRDSK
+       MOV  R6,R7
+       BL   @C7FH
+       DATA CMPNMF
+       MOV  @CMSEC,@CMRDSK
+       LI   R1,>0700                  * DELETE
+       CLR  R2
+       BL   @PABNEW
+       LI   R1,>0700
+       BL   @PABOP
+       MOV  *R10+,R6
+       MOV  *R10+,R11
+       B    *R11
 * the clipboard's name R1 in this catalog -> R7 = the entry, 0 none
 CMCFND LI   R7,CMCAT
        MOV  @CMRN,R2

@@ -6,9 +6,43 @@
 build.sh writes the four files; the key rows and the boxes must fit 39 columns.
 """
 import sys
+
+import inverse
+
+INV = inverse.inverse_map()                  # 32-126 -> the code of its inverse
+
+
+def render(markup, width):
+    """markup: {...} in inverse -> the bytes of a row, padded to width"""
+    out, inv = [], False
+    for ch in markup:
+        if ch == "{":
+            inv = True
+        elif ch == "}":
+            inv = False
+        else:
+            c = ord(ch)
+            if inv:
+                assert ch != " ", markup                # the inverse space is code 0
+                c = INV[c - 32]
+            out.append(c)
+    assert len(out) <= width, (markup, len(out))
+    return out + [32] * (width - len(out))
+
+
+def rowdata(markup, width, zero=False):
+    b = render(markup, width) + ([0, 0] if zero else [])
+    return "BYTE " + ",".join(">%02X" % x for x in b)
+
+
+# the title row and the key rows of the two panels (the modifier once a row)
+TITLE = " APEDSK COMMANDER" + " " * 15 + "{AID} Help"
+KEYS_L = (" {FCTN} {A}-Action {M}-Move {C}-Copy {N}-New",
+          "        {,/.}-FTP  {ENTER}-Mount")
+KEYS_R = ("{CTRL} {C}-Copy {X}-Cut {V}-Paste {D}-Del {R}-Ren",
+          "       {SPACE}-View {ENTER}-Run {P}-Prot {L}-Prt")
 # label -> (english, italian); lists for multi-line boxes
 T = [
-("CMTITL", " APEDSK COMMANDER", " APEDSK COMMANDER"),
 ("CMTFLD", " folders", " cartelle"),
 ("CMTIMG", " images", " immagini"),
 ("CMTFRE", " free", " liberi"),
@@ -56,21 +90,6 @@ T = [
 ("CMFVK2", " S save  FCTN-9 back", " S salva  FCTN-9 esci"),
 ("CMMSAV", "Saved to DSK1.APEFAV.", "Salvati in DSK1.APEFAV."),
 ("CMMFVA", "Choose an image in a folder first.", "Prima scegli un'immagine."),
-# key labels
-("CMK_EN", "ENTER", "INVIO"), ("CMK_MO", "Mount", "Monta"),
-("CMK_M", "M", "M"), ("CMK_MV", "Move", "Sposta"),
-("CMK_C", "C", "C"), ("CMK_CP", "Copy", "Copia"),
-("CMK_D", "D", "D"), ("CMK_DL", "Del", "Canc"),
-("CMK_R", "R", "R"), ("CMK_RN", "Ren", "Rin"),
-("CMK_P", "P", "P"), ("CMK_PR", "Prot", "Prot"),
-("CMK_GU", "G/U", "G/U"), ("CMK_FT", "FTP", "FTP"),
-("CMK_N", "N", "N"), ("CMK_NW", "New", "Nuova"),
-("CMK_AI", "AID", "AID"), ("CMK_HL", "Help", "Aiuto"),
-("CMK_13", "1-3", "1-3"), ("CMK_DK", "DSK", "DSK"),
-("CMK_V", "V", "V"), ("CMK_PA", "Paste", "Incolla"),
-("CMK_T", "T", "T"), ("CMK_VW", "View", "Vedi"),
-("CMK_I", "I", "I"), ("CMK_IN", "Info", "Info"),
-("CMK_X", "X", "X"), ("CMK_RU", "Run", "Avvia"),
 ]
 BOX = [
 ("CMMVTX", [" Copy / move image", "", "", " 1 rename to TEMP", " 2 send TEMP to FTP", " 3 get TEMP there", " 4 name, volume back", " 5 done here", " Please wait..."],
@@ -104,34 +123,36 @@ def bank4(lang):
         L.append(("CMEM%d" % i).ljust(7) + lines[0][7:]); L += lines[1:]
     L.append("       EVEN")
     L.append("CMERRT DATA " + ",".join("CMEM%d" % i for i in range(9)))
-    L.append("CMKL1  DATA CMK_EN,CMK_MO,CMK_M,CMK_MV,CMK_C,CMK_CP,CMK_D,CMK_DL,0")
-    L.append("       DATA CMK_R,CMK_RN,CMK_P,CMK_PR,CMK_GU,CMK_FT,CMK_N,CMK_NW,CMK_AI,CMK_HL,0")
-    L.append("CMKR1  DATA CMK_13,CMK_DK,CMK_C,CMK_CP,CMK_V,CMK_PA,CMK_D,CMK_DL,CMK_R,CMK_RN,0")
-    L.append("       DATA CMK_P,CMK_PR,CMK_T,CMK_VW,CMK_I,CMK_IN,CMK_X,CMK_RU,CMK_AI,CMK_HL,0")
+    L.append("CMTITL " + rowdata(TITLE, 40, zero=True))
+    for lab, rows in (("CMKL", KEYS_L), ("CMKR", KEYS_R)):
+        L.append(lab.ljust(7) + rowdata(rows[0], 40))
+        L.append("       " + rowdata(rows[1], 40))
     return "\n".join(L)
 
 
 T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesistente."),("CVTLIN","Lines ","Righe "),("CVTOF"," of "," di "),
-("CVTTRN"," (start only)"," (solo l'inizio)"),("CVTKEY","FCTN-E/X SPACE page  H hex  FCTN-9 back","FCTN-E/X SPAZIO pag. H hex FCTN-9 esci"),
+("CVTTRN"," (start only)"," (solo l'inizio)"),
 ("CVTPWT","Printing...","Stampo..."),("CVTPOK","Printed to PIO.","Stampato su PIO."),
 ("CVTNEA","Not an E/A 5 program.","Non e' un programma E/A 5."),
 ("CVTBAS","A BASIC program: run it from BASIC.","Programma BASIC: avvialo dal BASIC."),
 ("CVTLD","Loading...","Carico..."),("CVTLER","Loading failed: press a key.","Caricamento fallito: premi un tasto."),
 ("CVM0","TEXT","TESTO"),("CVM1","HEX","HEX"),("CVM2","BASIC","BASIC"),("CVM3","BASIC MERGE","BASIC MERGE")]
-H_EN=[(0," APEDSK COMMANDER - keys"),(2," FCTN-S/D   left / right panel"),(3," FCTN-E/X   up / down"),
-(4," 1 2 3      DSK1-3 in the right panel"),(5," F          favourites"),(6," FCTN+=     quit"),(7," S          change the DSR"),
-(8," Left: folders, disk images"),(9," ENTER SPACE open a folder, mount"),(10," M C        move, copy to a folder"),
-(11," D R P      delete, rename, protect"),(12," G U        get from, put on FTP"),(13," N          new image (BLANK on FTP)"),(14," FCTN-A     filter: the names typed"),
-(15," Right: the files of a disk"),(16," ENTER SPACE mark [x]   A all"),(17," C V        copy, paste"),
-(18," D R P      delete, rename, protect"),(19," T L        view, print to PIO"),(20," I X        disk info, run E/A 5"),
-(22," Any key: back")]
-H_IT=[(0," APEDSK COMMANDER - tasti"),(2," FCTN-S/D   pannello sx / dx"),(3," FCTN-E/X   su / giu'"),
-(4," 1 2 3      DSK1-3 nel pannello dx"),(5," F          preferiti"),(6," FCTN+=     esci"),(7," S          cambia il DSR"),
-(8," Sinistra: cartelle, immagini"),(9," INVIO SPAZIO apre cartella, monta"),(10," M C        sposta, copia in cartella"),
-(11," D R P      cancella, rinomina, protegge"),(12," G U        prende da, manda a FTP"),(13," N          immagine nuova (BLANK)"),(14," FCTN-A     filtro: i nomi digitati"),
-(15," Destra: i file di un disco"),(16," INVIO SPAZIO segna [x]  A tutti"),(17," C V        copia, incolla"),
-(18," D R P      cancella, rinomina, protegge"),(19," T L        vedi, stampa su PIO"),(20," I X        info disco, avvia E/A 5"),
-(22," Un tasto: indietro")]
+# the help (AID): rows 0-23, {...} in inverse
+H_EN=[(0," APEDSK COMMANDER - keys"),
+(1," {FCTN} S/D   left / right panel"),(2,"        E/X   up / down (+{SHIFT}: page)"),
+(3,"        1/2/3 DSK1-3 on the right"),(4,"        F     favourites"),(5,"        R     change the DSR"),
+(6,"        I     disk information"),(7,"        9     back: the SD root, ESC"),(8,"        =     quit"),
+(9," Left: folders, disk images"),(10," {ENTER}        open a folder, mount"),
+(11," A-Z 0-9      filter ({FCTN} S, 4, 9)"),(12," {FCTN} A     delete, rename, protect"),
+(13,"        M/C   move, copy to a folder"),(14,"        ,/.   put on, get from FTP"),
+(15,"        N     new image (BLANK on FTP)"),
+(16," Right: the files of a disk"),(17," {ENTER} {SPACE}  mark [x]"),
+(18," {CTRL} C/X/V copy, cut, paste"),(19,"        D/R/P delete, rename, protect"),
+(20,"        A     all"),(21,"        {SPACE} view    L print"),(22,"        {ENTER} run E/A 5"),
+(23," Any key: back")]
+H_IT=H_EN
+# the viewer's key row: H shows the other mode
+CVKEYS = (" {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-HEX", " {FCTN} E/X +{SHIFT}-Page 9-Back  {H}-TXT")
 def bank5(lang):
     def text(lbl,s):
         out=[]
@@ -142,8 +163,10 @@ def bank5(lang):
     for t in T5: L+=text(t[0],t[lang])
     H=H_EN if lang==1 else H_IT
     for i,(r,s) in enumerate(H):
-        assert len(s)<=40,s
-        L+=text("CVHT%d"%i,s)
+        L.append(("CVHT%d"%i).ljust(7)+"BYTE "+",".join(">%02X"%x for x in render(s,40))+",0")
+    for lab, k in (("CVTKEY", CVKEYS[0]), ("CVTKYH", CVKEYS[1])):
+        b = render(k, 39)
+        L.append(lab.ljust(7)+"BYTE "+",".join(">%02X"%x for x in b)+",0")
     for t in T5: assert len(t[lang])<=39,(t[0],len(t[lang]))
     L.append("       EVEN")
     L.append("CVMODT DATA CVM0,CVM1,CVM2,CVM3")
@@ -159,10 +182,13 @@ T6 = [
 ("C6QGET", "Get ", "Prendo "), ("C6QFT2", " from the FTP server", " dal server FTP"),
 ("C6QNEW", "Create the image ", "Creo l'immagine "),
 ("C6QMOV", "Move ", "Sposto "), ("C6QCPY", "Copy ", "Copio "),
-("C6QFLT", "Filter: ", "Filtro: "), ("C6CUR", "_ FCTN-A clear ENTER", "_ FCTN-A vuoto INVIO"),
+("C6QFLT", "Filter: ", "Filtro: "), ("C6CUR", "_   FCTN-S/4/9", "_   FCTN-S/4/9"),
+("C6ACT", " Action ", " Azione "), ("C6ACTK", "ENTER ok  FCTN-9", "INVIO ok  FCTN-9"),
+("C6ADEL", " Delete", " Cancella"), ("C6AREN", " Rename", " Rinomina"), ("C6APRO", " Protect", " Proteggi"),
 ]
 T7 = [
 ("C7QPAS", "Paste ", "Incollo "), ("C7QON", " on DSK", " sul DSK"),
+("C7QMOV", "Move ", "Sposto "), ("C7QTOD", " to DSK", " nel DSK"), ("C7MCUT", "Cut: ", "Tagliati: "),
 ("C7QREN", "Rename ", "Rinomino "), ("C7QTO", " to ", " in "),
 ("C7QPRO", "Protect/unprotect ", "Proteggo/sproteggo "),
 ("C7QVOL", "Rename the volume to ", "Rinomino il volume in "),

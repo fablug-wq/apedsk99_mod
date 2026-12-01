@@ -23,6 +23,16 @@ C6QCPY TEXT 'Copio '
        BYTE 0
 C6QFLT TEXT 'Filtro: '
        BYTE 0
-C6CUR  TEXT '_ FCTN-A vuoto INVIO'
+C6CUR  TEXT '_   FCTN-S/4/9'
+       BYTE 0
+C6ACT  TEXT ' Azione '
+       BYTE 0
+C6ACTK TEXT 'INVIO ok  FCTN-9'
+       BYTE 0
+C6ADEL TEXT ' Cancella'
+       BYTE 0
+C6AREN TEXT ' Rinomina'
+       BYTE 0
+C6APRO TEXT ' Proteggi'
        BYTE 0
        EVEN
