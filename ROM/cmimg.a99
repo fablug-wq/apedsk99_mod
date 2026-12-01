@@ -1,0 +1,691 @@
+********************************************************************************
+* APEDSK COMMANDER, bank 6: the commands on the disk images of the left panel
+* (delete, rename, protect, FTP, new, copy / move to another folder). Bank 4
+* jumps here through its stubs (Z...); the routines of bank 4 are called with
+* BL @C6FH / DATA routine, and B @C6GO / DATA >6008, routine goes back.
+* Their strings stay in bank 4: only bank 4's routines read them.
+********************************************************************************
+C6GO   MOV  *R11+,R12                 * the routines at the start of banks 4,
+       MOV  *R11,R13                  * 6 and 7, the same bytes at the same
+       MOV  R12,@CMBANK               * address: BL @..GO / DATA bank, routine
+       CLR  *R12                      * jumps to a routine of a bank;
+       B    *R13
+C6FH   MOV  *R11+,R13                 * BL @..FH / DATA routine: calls a
+       DECT R10                       * routine of bank 4 from bank 6 or 7
+       MOV  R11,*R10
+       DECT R10
+       MOV  @CMBANK,*R10
+       CLR  @>6008
+       BL   *R13
+       MOV  *R10+,R12
+       MOV  *R10+,R11
+       CLR  *R12
+       B    *R11
+
+* the image under the cursor -> R7, CMNAME; not an image: back to the keys
+CMIMG  MOV  R11,R6
+       MOV  @CMLN,R0
+       JEQ  CMIM8
+       BL   @C6FH
+       DATA CMLENT
+       MOV  R0,R0
+       JNE  CMIM8
+       MOV  R7,R1
+       BL   @C6FH
+       DATA CMTRIM
+       B    *R6
+CMIM8  BL   @C6GO
+       DATA >6008,CMLOOP
+* ... and the disk it is mounted on -> R5; not mounted: a message
+CMIMGM MOV  R11,R4
+       BL   @CMIMG
+       MOV  R7,R1
+       BL   @C6FH
+       DATA CMMNTD
+       MOV  R0,R5
+       MOV  R0,@CMDD
+       JNE  CMIG9
+       LI   R1,CMMFST                 * "Mount the image first."
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMIG9  B    *R4
+
+* D: delete the image (RDSK), after Y
+CMIDEL BL   @CMIMG
+       BL   @C6FH
+       DATA CMLCLR
+       MOV  R7,R1
+       BL   @C6FH
+       DATA CMMNTD
+       MOV  R0,R5
+       JEQ  CMID1
+       LI   R1,CMNAME                 * "NAME is on DSKn. "
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMQON
+       BL   @C6FH
+       DATA CMLSTR
+       MOV  R5,R0
+       BL   @C6FH
+       DATA CMLNUM
+       LI   R1,CMQDT
+       BL   @C6FH
+       DATA CMLSTR
+CMID1  LI   R1,CMQDEL                 * "Delete NAME? Y/N"
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMQYN
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6FH
+       DATA CMASK
+       MOV  R0,R0
+       JNE  CMID2
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMID2  LI   R0,>2000                  * RDSK
+       CLR  R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JEQ  CMID3
+       BL   @C6GO
+       DATA >6008,CMERR
+CMID3  BL   @C6FH
+       DATA CMREFL
+       BL   @C6GO
+       DATA >6008,CMAFT
+* R: rename the image (NDSK: it must be mounted), then mounted again
+CMIREN BL   @CMIMGM
+       BL   @C6FH
+       DATA CMLCLR
+       LI   R1,CMQNEW                 * "New name: "
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R2,8
+       BL   @C6FH
+       DATA CMINP
+       MOV  R0,R0
+       JEQ  CMIR1
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIR1  BL   @C6FH
+       DATA CMTYPED
+       BL   @C6FH
+       DATA CMRESV
+       MOV  R0,R0
+       JEQ  CMIR2
+       LI   R1,CMMRES                 * "TEMP and BLANK are kept for the commander."
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMIR2  LI   R0,>1100                  * NDSK
+       MOV  @CMDD,R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JEQ  CMIR3
+       BL   @C6GO
+       DATA >6008,CMERR
+CMIR3  LI   R0,>1000                  * MDSK the new name
+       MOV  @CMDD,R2
+       BL   @C6FH
+       DATA CMNCMN
+       MOV  @CMDD,@CMRDSK
+       BL   @C6FH
+       DATA CMREFL
+       BL   @C6GO
+       DATA >6008,CMAFT
+
+* P: protect / unprotect the image (PDSK / UDSK: it must be mounted)
+CMIPRO BL   @CMIMGM
+       LI   R0,>0100                  * PDSK
+       MOVB @CMMPR-1(R5),R1
+       CB   R1,@C6P
+       JNE  CMIP1
+       LI   R0,>0200                  * UDSK
+CMIP1  MOV  R5,R2
+       SWPB R2
+       MOVB R2,@CALLBF
+       BL   @C6FH
+       DATA CMACMD
+       CI   R0,>FF
+       JEQ  CMIP2
+       BL   @C6GO
+       DATA >6008,CMERR
+CMIP2  MOV  R5,@CMRDSK
+       BL   @C6FH
+       DATA CMREFL
+       BL   @C6GO
+       DATA >6008,CMAFT
+
+* U: the image to the FTP server (FPUT)
+CMIPUT BL   @CMIMG
+       LI   R1,CMMWT                  * "Please wait..."
+       BL   @C6FH
+       DATA CMMSG
+       LI   R0,>2200
+       CLR  R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JEQ  CMIU1
+       BL   @C6GO
+       DATA >6008,CMERR
+CMIU1  BL   @C6FH
+       DATA CMLCLR
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMMSNT                 * " sent to the FTP server."
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6FH
+       DATA CMMSHW
+       BL   @C6GO
+       DATA >6008,CMLOOP
+
+* in a folder only (not at the root): back to the keys if not
+CMINF_ MOV  @CMROOT,R0
+       JNE  CMIN_9
+       B    *R11
+CMIN_9 LI   R1,CMMFLD                 * "Open a folder first."
+       BL   @C6GO
+       DATA >6008,CMMSGL
+
+* G: an image from the FTP server (FGET), the name typed
+CMIGET BL   @CMINF_
+       BL   @C6FH
+       DATA CMLCLR
+       LI   R1,CMQGET                 * "Get from FTP: "
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R2,8
+       BL   @C6FH
+       DATA CMINP
+       MOV  R0,R0
+       JEQ  CMIG1
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIG1  BL   @C6FH
+       DATA CMTYPED
+       BL   @CMFIND                   * in this folder? Overwrite, Y/N
+       MOV  R0,R0
+       JEQ  CMIG2
+       BL   @C6FH
+       DATA CMQOVW
+       MOV  R0,R0
+       JNE  CMIG2
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIG2  LI   R1,CMMWT
+       BL   @C6FH
+       DATA CMMSG
+       LI   R0,>2100                  * FGET
+       CLR  R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JEQ  CMIG3
+       BL   @C6GO
+       DATA >6008,CMERR
+CMIG3  BL   @C6FH
+       DATA CMREFL
+       BL   @C6GO
+       DATA >6008,CMAFT
+* CMNAME among the images of the left list -> R0 = its entry + 1, 0 none
+CMFIND LI   R1,CMENT+24
+       LI   R0,1
+CMFD1  C    R0,@CMLN
+       JHE  CMFD8
+       LI   R2,CMNAME
+       MOV  R1,R3
+       LI   R4,10
+CMFD2  MOVB *R2+,R5
+       JEQ  CMFD5
+       CB   R5,*R3+
+       JNE  CMFD6
+       DEC  R4
+       JNE  CMFD2
+       JMP  CMFD7
+CMFD5  CB   *R3,@CMSP                 * the name ended: and the entry too?
+       JEQ  CMFD7
+CMFD6  AI   R1,24
+       INC  R0
+       JMP  CMFD1
+CMFD7  INC  R0
+       B    *R11
+CMFD8  CLR  R0
+       B    *R11
+* N: a new image: BLANK from the FTP server, mounted, renamed (NDSK), mounted
+CMINEW BL   @CMINF_
+       BL   @C6FH
+       DATA CMLCLR
+       LI   R1,CMQNEW
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R2,8
+       BL   @C6FH
+       DATA CMINP
+       MOV  R0,R0
+       JEQ  CMIN_1
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIN_1 BL   @C6FH
+       DATA CMTYPED
+       BL   @C6FH
+       DATA CMRESV
+       MOV  R0,R0
+       JEQ  CMIN_2
+       LI   R1,CMMRES
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMIN_2 BL   @CMFIND                   * that name here already
+       MOV  R0,R0
+       JEQ  CMIN_3
+       LI   R0,6
+       BL   @C6GO
+       DATA >6008,CMERR
+CMIN_3 LI   R0,CMNAME                 * keep it: CMNAME is used for BLANK
+       LI   R1,CMNAM2
+CMIN_4 MOVB *R0+,*R1+
+       JNE  CMIN_4
+       LI   R0,CMBLNK                 * BLANK here already? Overwrite, Y/N
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMSCPY
+       BL   @CMFIND
+       MOV  R0,R0
+       JEQ  CMIN_6
+       BL   @C6FH
+       DATA CMQOVW
+       MOV  R0,R0
+       JNE  CMIN_6
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIN_6 BL   @C6FH                 * "Mount NAME? 1,2,3 disk ..."
+       DATA CMLCLR
+       LI   R1,CMQM1
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMNAM2
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,CMQM2
+       BL   @C6FH
+       DATA CMLSTR
+       BL   @C6FH
+       DATA CMADSK
+       MOV  R0,R5
+       JNE  CMIN_7
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMIN_7 LI   R1,CMMWT
+       BL   @C6FH
+       DATA CMMSG
+       LI   R0,>2100                  * FGET BLANK
+       CLR  R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JNE  CMIN_E
+       LI   R0,>1000                  * MDSK n BLANK
+       MOV  R5,R2
+       BL   @C6FH
+       DATA CMNCMN
+       CI   R0,>FF
+       JNE  CMIN_E
+       LI   R0,>1100                  * NDSK n NAME
+       MOV  R5,R2
+       LI   R1,CMNAM2
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JNE  CMIN_E
+       LI   R0,>1000                  * MDSK n NAME
+       MOV  R5,R2
+       LI   R1,CMNAM2
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JNE  CMIN_E
+       MOV  R5,@CMRDSK
+       BL   @C6FH
+       DATA CMREFL
+       BL   @C6GO
+       DATA >6008,CMAFT
+CMIN_E MOV  R0,@CMERRV
+       BL   @C6FH
+       DATA CMREFL
+       MOV  @CMERRV,R0
+       BL   @C6GO
+       DATA >6008,CMERR
+
+* M / C: move or copy the image (it must be mounted) to another folder,
+* through the FTP server: NDSK TEMP, FPUT TEMP, CDIR there, FGET TEMP, MDSK,
+* NDSK the name, MDSK, the volume name back; move: RDSK TEMP here, last
+CMIMOV LI   R0,1
+       JMP  CMMV0
+CMICPY CLR  R0
+CMMV0  MOV  R0,@CMMV
+       BL   @CMIMGM                   * R7 the entry, R5 the disk, CMNAME
+       MOV  R5,@CMDD
+       MOVB @CE.PRT(R7),R0            * not a protected image
+       CB   R0,@C6P
+       JNE  CMMV1
+       LI   R1,CMMPRT
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMMV1  BL   @C6FH
+       DATA CMRESV
+       MOV  R0,R0
+       JEQ  CMMV2
+       LI   R1,CMMRES
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMMV2  LI   R0,CMNAME                 * CMSRN = the name; CMSVOL its volume
+       LI   R1,CMSRN
+       LI   R2,12
+CMMV3  MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMMV3
+       MOV  R7,R0
+       AI   R0,CE.VOL
+       LI   R1,CMSVOL
+       LI   R2,10
+CMMV4  MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMMV4
+       LI   R0,CMFOLD                 * CMSRC = this folder
+       LI   R1,CMSRC
+       LI   R2,10
+CMMV5  MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMMV5
+       LI   R0,CMTEMP                 * no TEMP here
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMSCPY
+       BL   @CMFIND
+       MOV  R0,R0
+       JEQ  CMMV7
+       LI   R1,CMMTMP                 * "TEMP.DSK is in the folder."
+       BL   @C6GO
+       DATA >6008,CMMSGL
+CMMV7  BL   @C6FH                 * the folder to
+       DATA CMSMAP
+       BL   @CMPICK
+       MOV  R0,R0
+       JNE  CMMV8
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMMV8  LI   R1,CMDST                  * CDIR there: TEMP? the name?
+       BL   @C6FH
+       DATA CMCDIR
+       CI   R0,>FF
+       JEQ  CMMV9
+       B    @CMMVER
+CMMV9  CLR  @CMFT
+       CLR  @CMFN
+       LI   R0,CMSCH
+       MOV  R0,@CMHND
+       LI   R0,>3100
+       BL   @C6FH
+       DATA CMLIST
+       LI   R1,CMSRC                  * back here
+       BL   @C6FH
+       DATA CMCDIR
+       MOV  @CMFT,R0
+       JEQ  CMMVA
+       LI   R1,CMMTMP
+       BL   @C6GO
+       DATA >6008,CMMSGA
+CMMVA  MOV  @CMFN,R0
+       JEQ  CMMVC
+       CI   R0,2
+       JNE  CMMVB
+       LI   R0,3                      * protected there
+       BL   @C6GO
+       DATA >6008,CMERR
+CMMVB  LI   R0,CMSRN
+       LI   R1,CMNAME
+       BL   @C6FH
+       DATA CMSCPY
+       BL   @C6FH
+       DATA CMQOVW
+       MOV  R0,R0
+       JNE  CMMVC
+       BL   @C6GO
+       DATA >6008,CMRDRW
+CMMVC  BL   @C6FH                 * the box with the steps
+       DATA CMMVBX
+       LI   R0,1                      * 1 NDSK TEMP
+       BL   @C6FH
+       DATA CMSTEP
+       LI   R0,>1100
+       MOV  @CMDD,R2
+       LI   R1,CMTEMP
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JEQ  CMMVD
+       B    @CMMVER                   * nothing changed yet
+CMMVD  BL   @C6FH
+       DATA CMSOK
+       LI   R0,2                      * 2 FPUT TEMP
+       BL   @C6FH
+       DATA CMSTEP
+       LI   R0,>2200
+       CLR  R2
+       LI   R1,CMTEMP
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JEQ  CMMVE
+       B    @CMMVRB
+CMMVE  BL   @C6FH
+       DATA CMSOK
+       LI   R0,3                      * 3 CDIR there, RDSK the old one, FGET TEMP
+       BL   @C6FH
+       DATA CMSTEP
+       LI   R1,CMDST
+       BL   @C6FH
+       DATA CMCDIR
+       CI   R0,>FF
+       JNE  CMMVR0
+       MOV  @CMFN,R0
+       JEQ  CMMVF
+       LI   R0,>2000
+       CLR  R2
+       LI   R1,CMSRN
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JNE  CMMVR0
+CMMVF  LI   R0,>2100
+       CLR  R2
+       LI   R1,CMTEMP
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JNE  CMMVR0
+       BL   @C6FH
+       DATA CMSOK
+       LI   R0,4                      * 4 there: the name and the volume back
+       BL   @C6FH
+       DATA CMSTEP
+       BL   @C6FH
+       DATA CMBACK
+       CI   R0,>FF
+       JNE  CMMVR0
+       BL   @C6FH
+       DATA CMSOK
+       LI   R0,5                      * 5 here: move, RDSK TEMP; copy, as before
+       BL   @C6FH
+       DATA CMSTEP
+       LI   R1,CMSRC
+       BL   @C6FH
+       DATA CMCDIR
+       MOV  @CMMV,R0
+       JEQ  CMMVG
+       LI   R0,>2000
+       CLR  R2
+       LI   R1,CMTEMP
+       BL   @C6FH
+       DATA CMNCMD
+       CI   R0,>FF
+       JNE  CMMVER
+       JMP  CMMVH
+CMMVG  BL   @C6FH
+       DATA CMBACK
+       CI   R0,>FF
+       JNE  CMMVER
+CMMVH  BL   @C6FH
+       DATA CMSOK
+       BL   @C6FH
+       DATA CMREFL
+       LI   R1,CMMDON                 * "Done."
+       MOV  R1,@CMMSGV
+       BL   @C6GO
+       DATA >6008,CMAFT
+* a step failed after TEMP: the image here gets its name and volume back
+CMMVR0 MOV  R0,@CMERRV
+       LI   R1,CMSRC
+       BL   @C6FH
+       DATA CMCDIR
+       MOV  @CMERRV,R0
+CMMVRB MOV  R0,@CMERRV
+       BL   @C6FH
+       DATA CMBACK
+       MOV  @CMERRV,R0
+CMMVER MOV  R0,@CMERRV
+       BL   @C6FH
+       DATA CMREFL
+       BL   @C6FH
+       DATA CMSMAP
+       BL   @C6FH
+       DATA CMRLD
+       MOV  @CMERRV,R0
+       BL   @C6FH
+       DATA CMERRM
+       MOV  R1,@CMMSGV
+       BL   @C6GO
+       DATA >6008,CMRDRW
+* a folder of the root, chosen in a box (not this one) -> CMDST; R0 = 0 FCTN-9
+CMPICK DECT R10
+       MOV  R11,*R10
+       MOV  @CMNFLD,R0
+       JNE  CMPK0
+       B    @CMPK8
+CMPK0  CLR  @CMK                      * the chosen one
+CMPK1  LI   R0,4*40+8                 * the box: rows 4-17, columns 8-31
+       LI   R1,CMPKT
+       LI   R2,24
+       BL   @C6FH
+       DATA CMPINV
+       CLR  @CMJ
+CMPK2  MOV  @CMJ,R4
+       MOV  R4,R0
+       AI   R0,5
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       AI   R0,8
+       MOV  R0,@CMPADR
+       BL   @C6FH
+       DATA CMLCLR
+       LI   R1,CMSP
+       BL   @C6FH
+       DATA CMLSTR
+       C    R4,@CMNFLD
+       JHE  CMPK3
+       MOV  R0,R5
+       MOV  R4,R3
+       MPY  @C6TEN,R3
+       AI   R4,CMFLDS
+       MOV  R4,R1
+       LI   R2,10
+       BL   @C6FH
+       DATA CMLNAM
+       LI   R1,CMSLS0
+       BL   @C6FH
+       DATA CMLSTR
+CMPK3  MOV  @CMPADR,R0
+       LI   R1,CMLINE
+       LI   R2,24
+       MOV  @CMJ,R3
+       C    R3,@CMK
+       JNE  CMPK4
+       BL   @C6FH
+       DATA CMPINV
+       JMP  CMPK5
+CMPK4  BL   @C6FH
+       DATA CMPPAD
+CMPK5  INC  @CMJ
+       MOV  @CMJ,R0
+       CI   R0,12
+       JL   CMPK2
+       LI   R0,17*40+8
+       LI   R1,CMPKK
+       LI   R2,24
+       BL   @C6FH
+       DATA CMPINV
+       BL   @C6FH
+       DATA CMWKEY
+       CI   R0,K.UP
+       JNE  CMPK6
+       MOV  @CMK,R0
+       JEQ  CMPK1
+       DEC  @CMK
+       JMP  CMPK1
+CMPK6  CI   R0,K.DOWN
+       JNE  CMPK7
+       MOV  @CMK,R0
+       INC  R0
+       C    R0,@CMNFLD
+       JHE  CMPK1
+       CI   R0,12
+       JHE  CMPK1
+       INC  @CMK
+       JMP  CMPK1
+CMPK7  CI   R0,K.BACK
+       JEQ  CMPK8
+       CI   R0,K.ENTR
+       JNE  CMPK1
+       MOV  @CMK,R0                   * the folder chosen -> CMDST
+       MPY  @C6TEN,R0
+       AI   R1,CMFLDS
+       LI   R2,CMDST
+       LI   R3,8
+CMPK9  MOVB *R1+,R0
+       CB   R0,@C6SP
+       JEQ  CMPKA
+       MOVB R0,*R2+
+       DEC  R3
+       JNE  CMPK9
+CMPKA  CLR  R0
+       MOVB R0,*R2
+       LI   R0,CMDST                  * not this one
+       LI   R1,CMSRC
+CMPKB  CB   *R0+,*R1+
+       JNE  CMPKC
+       DEC  R0
+       MOVB *R0+,R2
+       JNE  CMPKB
+       LI   R1,CMMSAM                 * "That is this folder."
+       BL   @C6FH
+       DATA CMMSG
+       B    @CMPK1
+CMPKC  LI   R0,1
+       JMP  CMPK9B
+CMPK8  CLR  R0
+CMPK9B MOV  *R10+,R11
+       B    *R11
+
+********************************************************************************
+C6SP   TEXT ' '
+C6P    TEXT 'p'
+       EVEN
+C6TEN  DATA 10

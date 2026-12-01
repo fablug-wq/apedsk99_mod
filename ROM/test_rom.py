@@ -14,6 +14,7 @@ import tempfile
 import threading
 import http.server
 import functools
+import shutil
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -326,7 +327,7 @@ class TestRom(unittest.TestCase):
             self.assertIn("Empty: N for a new BBS", r[3])                # nothing read from disk
             self.assertEqual(r[21], " FCTN-E/X CHOOSE  ENTER OPEN  N NEW")
             self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS  G HTTP")
-            self.assertEqual(r[23], " C COMMANDER  FCTN+= QUIT")
+            self.assertEqual(r[23], " FCTN+= QUIT")
             def rows_of(code):                                         # the rows a pattern uses
                 p = m.vram(0x800 + code * 8, 8)
                 return [y for y in range(8) if p[y]]
@@ -1406,44 +1407,397 @@ class TestRom(unittest.TestCase):
             m.menu(3)                                                  # the commander too
             wait_for(m, "APEDSK99 is not in the expansion box.", 300)
 
-    def test_commander(self):
-        """APEDSK COMMANDER, the third entry of the TI menu: the screen, the two
-        frames (double: the active one), FCTN-S / D, FCTN-9 to the BBS list and C
-        back, FCTN+= to the title screen; the Italian texts"""
-        def corners(m):
-            return m.vram(3 * 40, 1)[0], m.vram(3 * 40 + 20, 1)[0]
-        with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
-            m.frames(120)
-            title = m.screenshot()
-            m.menu(3)
-            wait_for(m, "FCTN+= QUIT", 300)
-            m.frames(30)
-            r = rows(m)
+    # --- APEDSK COMMANDER (banks 4-7) -------------------------------------
+    def commander(self, rom=ROM, dsr=None):
+        """the commander on an SD card with GIOCHI/ (GAMES1: volume TI-GAMES, a
+        DIS/VAR 80 file, a TI BASIC program, an E/A 5 program; TOOLS) and an
+        empty ARCHIVIO/; BLANK.DSK on the FTP server"""
+        if not cm_fixtures():
+            self.skipTest("xdt99 not found (XDT99): the disk images of the commander's tests")
+        g = os.path.join(self.rig.sd, "GIOCHI")
+        if not os.path.isdir(g):                                       # (once for the rig)
+            os.makedirs(g)
+            for f in ("GAMES1.DSK", "TOOLS.DSK"):
+                shutil.copy(os.path.join(CM_DIR, f), g)
+            os.makedirs(os.path.join(self.rig.sd, "ARCHIVIO"))
+            shutil.copy(os.path.join(CM_DIR, "BLANK.DSK"), self.rig.ftp)
+        m = power_on(rom, disk="NONE", cards=[self.rig.card()])
+        m.menu(3)
+        wait_for(m, "APEDSK COMMANDER", 300)
+        m.frames(60)
+        return m
+
+    def cm_folder(self, m, name):
+        """from the folder the commander starts in (DISKS) to the root, then into name"""
+        m.press("FCTN", "E")
+        m.frames(20)
+        m.type("\r")
+        cm_wait(m, "SD / ")
+        cm_cursor(m, name + "/")
+        m.type("\r")
+        cm_wait(m, name + "/ ")
+
+    def cm_mount(self, m, image, disk):
+        cm_cursor(m, image)
+        m.type("\r")
+        cm_wait(m, "? 1,2,3 disk, other key NO")
+        self.assertEqual(cm_rows(m)[20].upper(), ("Mount %s? 1,2,3 disk, other key NO" % image).upper())
+        m.type(str(disk))
+        cm_wait(m, "%d:%s" % (disk, image))
+
+    def test_commander_panels(self):
+        """the third entry of the TI menu: the mounted disks, the folders of the root
+        in order, a folder's images, mounting (and the image already mounted), the
+        catalog of the right panel, the frames, FCTN+= back to the title screen"""
+        with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m0:
+            m0.frames(120)
+            title = m0.screenshot()
+        with self.commander() as m:
+            r = cm_rows(m)
             self.assertEqual(r[0], " APEDSK COMMANDER")
-            self.assertIn("DSK1", r[3][:20])
-            self.assertIn("SD", r[3][20:])
-            self.assertEqual(r[22], " FCTN-S/D PANEL  FCTN-9 TERMINAL")
-            self.assertEqual(m.vregs()[1] & 0x18, 0x10)                 # text mode
-            self.assertEqual(corners(m), (0xC9, 0xDA))                 # left active
-            self.assertEqual(m.vram(20 * 40 + 39, 1)[0], 0xD9)         # right: single
+            self.assertEqual(r[1].split(), ["1:_APEDSK1", "2:_APEDSK2", "3:_APEDSK3"])
+            self.assertIn("DISKS/", r[2][:14])
+            self.assertIn("DSK1 APEDSK1", r[2][14:])
+            self.assertEqual([x[1:13].strip() for x in r[3:8]], ["..", "NETTEST", "_APEDSK1 1", "_APEDSK2 2", "_APEDSK3 3"])
+            self.assertEqual(r[22], " ENTER Mount M Move C Copy D Del")
+            self.assertEqual(m.vram(2 * 40, 1)[0], 0xC9)                 # left active: double
+            self.assertEqual(m.vram(2 * 40 + 14, 1)[0], 0xDA)
+            self.cm_folder(m, "GIOCHI")
+            r = cm_rows(m)
+            self.assertEqual([x[1:13].strip() for x in r[3:6]], ["..", "GAMES1", "TOOLS"])
+            self.assertIn("2 images", r[19])
+            self.cm_mount(m, "GAMES1", 2)
+            r = cm_rows(m)
+            self.assertIn("DSK2 TI-GAMES", r[2])
+            self.assertEqual([x[15:39].rstrip() for x in r[3:6]],
+                             ["[ ] PROG       PRG   2", "[ ] README     D/V   2", "[ ] RUNME      PRG   2"])
+            self.assertIn("GAMES1   2", r[4])
+            m.type("\r")                                               # mounted already
+            cm_wait(m, "GAMES1: image already mounted on DSK2")
             m.press("FCTN", "D")
             m.frames(30)
-            self.assertEqual(corners(m), (0xDA, 0xC9))
-            self.assertEqual(m.vram(20 * 40 + 39, 1)[0], 0xBC)
-            m.press("FCTN", "S")
-            m.frames(30)
-            self.assertEqual(corners(m), (0xC9, 0xDA))
-            m.press("FCTN", "9")
-            wait_for(m, "BBS LIST", 300)
-            m.type("C")
-            wait_for(m, "FCTN-S/D PANEL", 300)
+            self.assertEqual(m.vram(2 * 40 + 14, 1)[0], 0xC9)            # right active
+            self.assertEqual(cm_rows(m)[22], " 1-3 DSK C Copy V Paste D Del R Ren")
+            m.type("1")
+            cm_wait(m, "DSK1 APEDSK1")
             m.press("FCTN", "=")
             m.frames(120)
             self.assertEqual(m.screenshot(), title)
-        with power_on(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
-            m.menu(3)
-            wait_for(m, "FCTN-S/D PANNELLO  FCTN-9 TERMINALE", 300)
-            self.assertIn("FCTN+= ESCI", rows(m)[23])
+
+    def test_commander_files(self):
+        """the right panel: [x], copy and paste to another disk (overwrite asked),
+        rename, protect, delete (a protected file is not), the disk's
+        information and its volume name"""
+        with self.commander() as m:
+            self.cm_folder(m, "GIOCHI")
+            self.cm_mount(m, "GAMES1", 2)
+            m.press("FCTN", "D")
+            m.frames(20)
+            m.type("2")
+            cm_wait(m, "DSK2 TI-GAMES")
+            m.type(" ")                                                # PROG, README
+            m.type(" ")
+            self.assertTrue(cm_rows(m)[3][15:18] == "[x]" and cm_rows(m)[4][15:18] == "[x]")
+            m.type("C")
+            cm_wait(m, "Copied: 2 files from DSK2")
+            m.type("2")                                                # not on the same disk
+            m.type("V")
+            cm_wait(m, "Not on the same disk.")
+            m.type("1")
+            cm_wait(m, "DSK1 APEDSK1")
+            m.type("V")
+            cm_wait(m, "Done.", 900)
+            d1 = os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK")
+            self.assertEqual(cm_files(d1), ["PROG", "README"])
+            self.assertEqual(cm_extract(d1, "README"), cm_extract(os.path.join(self.rig.sd, "GIOCHI", "GAMES1.DSK"), "README"))
+            m.type("V")
+            cm_wait(m, "PROG exists. Overwrite? Y/N")
+            m.type("N")
+            cm_wait(m, "README exists. Overwrite? Y/N")
+            m.type("N")
+            cm_wait(m, "Done.")
+            m.type("R")                                                # PROG -> PROG2
+            cm_wait(m, "New name:")
+            m.type("PROG2\r")
+            cm_wait(m, "[ ] PROG2")
+            m.type("P")
+            cm_wait(m, "PRG   2 P")
+            self.assertEqual(cm_files(d1), ["PROG2", "README"])
+            m.type("D")
+            cm_wait(m, "Delete PROG2? Y/N")
+            m.type("Y")
+            cm_wait(m, "PROG2: error")                                  # protected
+            m.press("FCTN", "X")
+            m.frames(20)
+            m.type("D")
+            cm_wait(m, "Delete README? Y/N")
+            m.type("Y")
+            m.frames(200)
+            self.assertEqual(cm_files(d1), ["PROG2"])
+            m.type("I")
+            cm_wait(m, "Protected")
+            r = cm_rows(m)
+            self.assertIn("APEDSK1", r[7])
+            self.assertIn("DISKS/_APEDSK1", r[8])
+            self.assertIn("718  free 716", r[9])
+            m.type("N")
+            cm_wait(m, "Volume name:")
+            m.type("MINE\r")
+            cm_wait(m, "DSK1 MINE")
+            with open(d1, "rb") as f:
+                self.assertEqual(f.read(10), b"MINE      ")
+
+    def test_commander_view(self):
+        """T: a DIS/VAR file as text, a TI BASIC program listed, H the hexadecimal;
+        X: a BASIC program is not run, an E/A 5 program is"""
+        with self.commander() as m:
+            self.cm_folder(m, "GIOCHI")
+            self.cm_mount(m, "GAMES1", 2)
+            m.press("FCTN", "D")
+            m.frames(20)
+            m.press("FCTN", "X")
+            m.frames(20)
+            m.type("T")                                                # README
+            cm_wait(m, "DSK2.README")
+            r = cm_rows(m)
+            self.assertEqual(r[2:4], [" HELLO FROM THE TI", " SECOND LINE OF TEXT"])
+            self.assertIn("Lines 1-2 of 2", r[22])
+            m.press("FCTN", "9")
+            cm_wait(m, "APEDSK COMMANDER")
+            m.press("FCTN", "E")
+            m.frames(20)
+            m.type("T")                                                # PROG
+            cm_wait(m, "DSK2.PROG")
+            r = cm_rows(m)
+            self.assertIn("BASIC", r[0])
+            self.assertEqual(r[2:6], [" 100 REM  HELLO", ' 110 PRINT "A,B";X$;TAB(5)',
+                                      " 120 IF A>=10 THEN 100 ELSE 130", " 130 FOR I=1 TO 2 STEP 1:: NEXT I"])
+            m.type("H")
+            cm_wait(m, "HEX")
+            self.assertEqual(cm_rows(m)[2], " 0000 00 13 37 95 37 86 37 D7 ..7.7.7.")
+            m.press("FCTN", "9")
+            cm_wait(m, "APEDSK COMMANDER")
+            m.type("X")
+            cm_wait(m, "A BASIC program: run it from BASIC.")
+            m.press("FCTN", "X")
+            m.frames(20)
+            m.press("FCTN", "X")
+            m.frames(20)
+            m.press("X")                                               # RUNME: E/A 5
+            for _ in range(60):
+                if "EA5 RUN OK" in "".join(m.screen_text()):
+                    break
+                m.frames(10)
+            self.assertIn("EA5 RUN OK", "".join(m.screen_text()))
+
+    def test_commander_images(self):
+        """the left panel: protect, rename (NDSK, so the volume too), copy and move
+        to another folder through the FTP server (TEMP; the volume name kept, the
+        original deleted last), a new image from BLANK, FTP put, delete"""
+        sd = self.rig.sd
+        with self.commander() as m:
+            self.cm_folder(m, "GIOCHI")
+            self.cm_mount(m, "GAMES1", 3)
+            m.type("P")
+            cm_wait(m, "1S/SD P")
+            self.assertIn("free P", cm_rows(m)[19])
+            m.type("M")                                                # protected: not moved
+            cm_wait(m, "Protected image.")
+            m.type("P")
+            m.frames(200)
+            m.type("M")
+            cm_wait(m, "To the folder:")
+            cm_pick(m, "ARCHIVIO/")
+            m.type("\r")
+            cm_wait(m, "Done.", 2000)
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["TOOLS.DSK"])
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "ARCHIVIO"))), ["GAMES1.DSK"])
+            with open(os.path.join(sd, "ARCHIVIO", "GAMES1.DSK"), "rb") as f:
+                self.assertEqual(f.read(10), b"TI-GAMES  ")               # the volume kept
+            self.assertEqual(cm_files(os.path.join(sd, "ARCHIVIO", "GAMES1.DSK")), ["PROG", "README", "RUNME"])
+            self.assertIn("TEMP.DSK", os.listdir(self.rig.ftp))
+            self.cm_mount(m, "TOOLS", 2)
+            m.type("C")                                                # copy: both
+            cm_wait(m, "To the folder:")
+            cm_pick(m, "ARCHIVIO/")
+            m.type("\r")
+            cm_wait(m, "Done.", 2000)
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "ARCHIVIO"))), ["GAMES1.DSK", "TOOLS.DSK"])
+            self.assertIn("TOOLS.DSK", os.listdir(os.path.join(sd, "GIOCHI")))
+            m.type("R")
+            cm_wait(m, "New name:")
+            m.type("TEMP\r")
+            cm_wait(m, "TEMP and BLANK are reserved names.")
+            m.type("R")
+            m.type("UTIL\r")
+            cm_wait(m, "2:UTIL")
+            with open(os.path.join(sd, "GIOCHI", "UTIL.DSK"), "rb") as f:
+                self.assertEqual(f.read(10), b"UTIL      ")
+            m.type("U")
+            cm_wait(m, "UTIL sent to the FTP server.")
+            self.assertIn("UTIL.DSK", os.listdir(self.rig.ftp))
+            m.type("N")
+            m.type("NEWONE\r")
+            cm_wait(m, "Mount NEWONE? 1,2,3")
+            m.type("1")
+            cm_wait(m, "1:NEWONE", 900)
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK", "UTIL.DSK"])
+            cm_cursor(m, "UTIL")
+            m.type("D")
+            cm_wait(m, "UTIL is on DSK2. Delete UTIL? Y/N")
+            m.type("Y")
+            cm_wait(m, "2:-")
+            self.assertEqual(sorted(os.listdir(os.path.join(sd, "GIOCHI"))), ["NEWONE.DSK"])
+
+    def test_commander_favourites(self):
+        """F: a favourite added (A), saved to DSK1.APEFAV, read again at the start,
+        mounted from the list; the help (AID); the Italian texts"""
+        with self.commander() as m:
+            self.cm_folder(m, "GIOCHI")
+            cm_cursor(m, "TOOLS")
+            m.type("F")
+            cm_wait(m, "Favourites")
+            m.type("A")
+            cm_wait(m, "Mount GIOCHI/TOOLS? 1,2,3")
+            m.type("3")
+            cm_wait(m, "GIOCHI/TOOLS")
+            m.type("S")
+            cm_wait(m, "Saved to DSK1.APEFAV.")
+            self.assertEqual(cm_extract(os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK"), "APEFAV").strip(),
+                             b"GIOCHI/TOOLS 3")
+        with self.commander() as m:                                    # read at the start
+            m.type("F")
+            cm_wait(m, "GIOCHI/TOOLS")
+            m.type("\r")
+            cm_wait(m, "3:TOOLS")
+            m.press("FCTN", "7")
+            cm_wait(m, "APEDSK COMMANDER - keys")
+            m.type(" ")
+            cm_wait(m, "3:TOOLS")
+        with self.commander(ROM_IT) as m:
+            self.assertEqual(cm_rows(m)[22], " INVIO Monta M Sposta C Copia D Canc")
+            self.cm_folder(m, "GIOCHI")
+            cm_cursor(m, "GAMES1")
+            m.type("\r")
+            cm_wait(m, "Monto GAMES1? disco 1,2,3, altro: NO")
+
+
+# --- the commander's disk images (xdm99, xas99 of XDT99) and its screen ---
+CM_DIR = os.path.join(tempfile.gettempdir(), "apedsk-commander-fixtures")
+CM_PROG = bytes.fromhex(              # SAVE of TI BASIC: 100 REM HELLO ... 130 FOR I=1 TO 2 STEP 1::NEXT I
+    "00133795378637d700823797007837ab006e37bd006437cf138c49bec80131b1"
+    "c80132b2c80131b5b5964900118441c0bec8023130b0c9006481c9008200119c"
+    "c703412c42b45824b4fcb7c80135b600099a2048454c4c4f2000")
+CM_EA5 = """       AORG >A000
+START  LWPI >8300
+       LI   R0,>40A0
+       SWPB R0
+       MOVB R0,@>8C02
+       SWPB R0
+       MOVB R0,@>8C02
+       LI   R1,MSG
+L1     MOVB *R1+,R2
+       JEQ  L2
+       MOVB R2,@>8C00
+       JMP  L1
+L2     JMP  L2
+MSG    TEXT 'EA5 RUN OK'
+       BYTE 0
+       END
+"""
+
+
+def cm_tool(name):
+    x = os.environ.get("XDT99")
+    return os.path.join(x, name) if x and os.path.isfile(os.path.join(x, name)) else None
+
+
+def cm_fixtures():
+    """the disk images, made once with xdm99 and xas99"""
+    xdm, xas = cm_tool("xdm99.py"), cm_tool("xas99.py")
+    if not xdm or not xas:
+        return False
+    if os.path.isfile(os.path.join(CM_DIR, "BLANK.DSK")):
+        return True
+    os.makedirs(CM_DIR, exist_ok=True)
+    def run(*a):
+        subprocess.run([sys.executable] + list(a), cwd=CM_DIR, check=True, capture_output=True)
+    with open(os.path.join(CM_DIR, "readme.txt"), "w") as f:
+        f.write("HELLO FROM THE TI\nSECOND LINE OF TEXT\n")
+    with open(os.path.join(CM_DIR, "prog.bin"), "wb") as f:
+        f.write(CM_PROG)
+    with open(os.path.join(CM_DIR, "ea5.a99"), "w") as f:
+        f.write(CM_EA5)
+    run(xas, "-R", "-i", "ea5.a99", "-o", "RUNME")
+    run(xdm, "GAMES1.DSK", "--initialize", "SSSD", "-n", "TI-GAMES")
+    run(xdm, "GAMES1.DSK", "-a", "readme.txt", "-n", "README", "-f", "DIS/VAR80")
+    run(xdm, "GAMES1.DSK", "-a", "prog.bin", "-n", "PROG", "-f", "PROGRAM")
+    run(xdm, "GAMES1.DSK", "-a", "RUNME", "-f", "PROGRAM")
+    run(xdm, "TOOLS.DSK", "--initialize", "DSSD", "-n", "TOOLS")
+    run(xdm, "BLANK.DSK", "--initialize", "DSSD", "-n", "BLANK")
+    return True
+
+
+def cm_files(dsk):
+    out = subprocess.run([sys.executable, cm_tool("xdm99.py"), dsk], capture_output=True, text=True).stdout
+    return [line.split()[0] for line in out.splitlines()[2:] if line.strip()]
+
+
+def cm_extract(dsk, name):
+    return subprocess.run([sys.executable, cm_tool("xdm99.py"), dsk, "-e", name, "-o", "-"],
+                          capture_output=True).stdout
+
+
+CM_BOX = {0xC4: "-", 0xB3: "|", 0xDA: "+", 0xBF: "+", 0xC0: "+", 0xD9: "+", 0xC9: "#", 0xBB: "#",
+          0xC8: "#", 0xBC: "#", 0xCD: "=", 0xBA: "|", 0xDB: "#", 0xB0: "."}
+CM_INV = {code: chr(ch) for ch, code in inverse.pairs()}
+
+
+def cm_rows(m):
+    """the 40-column screen as text, inverse characters as the normal ones"""
+    out = []
+    for r in range(24):
+        out.append("".join(CM_INV.get(b) or (chr(b) if 32 <= b < 127 else CM_BOX.get(b, "?"))
+                           for b in m.vram(r * 40, 40)).rstrip())
+    return out
+
+
+def cm_wait(m, text, max_frames=600):
+    for _ in range(max_frames // 10):
+        if any(text.upper() in r.upper() for r in cm_rows(m)):  # (inverse: capitals)
+            return
+        m.frames(10)
+    raise AssertionError("%r not on the screen: %s" % (text, [r for r in cm_rows(m) if r.strip()]))
+
+
+def cm_cursor(m, name):
+    """the cursor of the left panel (an inverse entry) to name"""
+    def entries():
+        return [(r, m.vram(r * 40 + 1, 12)) for r in range(3, 19)]
+    for _ in range(20):
+        rows = cm_rows(m)
+        cur = [r for r, b in entries() if b[0] in CM_INV]
+        want = [r for r in range(3, 19) if rows[r][1:13].split() and rows[r][1:13].split()[0] == name]
+        if not want:
+            raise AssertionError("%s not in the left panel: %s" % (name, rows[3:19]))
+        if cur and cur[0] == want[0]:
+            return
+        m.press("FCTN", "X" if not cur or cur[0] < want[0] else "E")
+        m.frames(20)
+    raise AssertionError("the cursor did not reach " + name)
+
+
+def cm_pick(m, name):
+    """the box of the folders: down to name"""
+    for _ in range(12):
+        for r in range(5, 17):
+            b = m.vram(r * 40 + 9, len(name))
+            if bytes(b) and "".join(CM_INV.get(x, "") for x in b) == name:
+                return
+        m.press("FCTN", "X")
+        m.frames(20)
+    raise AssertionError("no " + name + " in the box")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,9 +30,10 @@ To try it without the hardware: `harness/run.sh` (needs g++ and Python 3), or th
 | `Arduino/APEDSK99_012n/` | Arduino sketch 0.12n: the original 0.12s with the printer and network terminal commands added |
 | `harness/` | PC test harness: the sketch on mock hardware, a fake telnet BBS, flash measurement |
 | `docs/BBS-terminal.md` | design notes for the network terminal (firmware and terminal program) |
+| `docs/COMMANDER.md` | APEDSK COMMANDER: use, limits, how it is made |
 | `docs/terminal-mockup.html` | the early mockups of the terminal screens |
 | `docs/screenshots/` | APEDSK TERMINAL in the emulator |
-| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `http.a99`, `special.a99`, `bitmap6.a99`; APEDSK COMMANDER: `cmdr.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
+| `ROM/` | APEDSK TERMINAL: source (`apeterm.a99`, `menu.a99`, `term.a99`, `pet.a99`, `xmodem.a99`, `http.a99`, `special.a99`, `bitmap6.a99`; APEDSK COMMANDER: `cmdr.a99`, `cmdv.a99`, `cmimg.a99`, `cmfile.a99`), font, inverse and PETSCII / Viewdata glyph generators, build script, tests, the ROM (`APETERM8.bin`; 0.2 in `v0.2/`) |
 | `harness/cosim/` | co-simulation: the real firmware as the APEDSK99 card of an emulated TI |
 | `bridge-ai/` | TI AI BRIDGE: a Python telnet bridge on a PC to chat with Google Gemini from APEDSK TERMINAL |
 | `bridge-http/` | TI WEB BRIDGE: a Python telnet bridge on a PC to read web pages (https too) as text from APEDSK TERMINAL |
@@ -137,7 +138,7 @@ Only the shield on the home network: no FTP server is needed for the terminal.
 
 ## APEDSK TERMINAL
 
-Load `ROM/APETERM8.bin` as a 64K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and this firmware it appears as APEDSK TERMINAL in the menu, next to APEDSK COMMANDER, a two-panel file manager still in development. With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM / YMODEM, PRINT SCREEN, the HTTP download and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
+Load `ROM/APETERM8.bin` as a 64K bank-switched cartridge (non-inverted, file name ending in 8) on a loader that takes one (FinalGROM99, a flash cartridge, an emulator); for 8K-only loaders, the older `ROM/v0.2/TINETC.bin`. With the 32K expansion and this firmware it appears as APEDSK TERMINAL in the menu, next to APEDSK COMMANDER, a two-panel manager of the SD card's images and of the files in them: [docs/COMMANDER.md](docs/COMMANDER.md). With an F18A it offers 80 columns and colours. Usage, the connection popup, keys, PETSCII, Viewdata, XMODEM / YMODEM, PRINT SCREEN, the HTTP download and the file of LOAD / SAVE (`DSK1.APENET` by default): `docs/BBS-terminal.md`.
 
 ## Building
 

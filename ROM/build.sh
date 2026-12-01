@@ -15,6 +15,12 @@ python3 font.py > font.a99
 python3 font64.py > font64.a99
 python3 inverse.py 0 > inv0.a99
 python3 inverse.py 1 > inv1.a99
+python3 inverse.py 1 | sed 's/^INVMAP/CMINVM/; s/^\* inv1.a99/* cinv.a99 (bank 4)/' > cinv.a99
+for l in en it; do
+    python3 cmtext.py 4 $l > cmd_$l.a99
+    python3 cmtext.py 5 $l > cmv_$l.a99
+    python3 cmtext.py 7 $l > cmf_$l.a99
+done
 python3 special.py > special_font.a99
 python3 scrtab.py > scrtab.a99
 W=$(mktemp -d)

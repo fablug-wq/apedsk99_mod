@@ -1,0 +1,996 @@
+********************************************************************************
+* APEDSK COMMANDER, bank 7: the commands on the files of the right panel
+* (copy, paste, delete, rename, protect) and the favourites. Bank 4
+* jumps here through its stubs (Z...); the routines of bank 4 are called with
+* BL @C7FH / DATA routine, and B @C7GO / DATA >6008, routine goes back.
+* Their strings stay in bank 4: only bank 4's routines read them.
+********************************************************************************
+C7GO   MOV  *R11+,R12                 * the routines at the start of banks 4,
+       MOV  *R11,R13                  * 6 and 7, the same bytes at the same
+       MOV  R12,@CMBANK               * address: BL @..GO / DATA bank, routine
+       CLR  *R12                      * jumps to a routine of a bank;
+       B    *R13
+C7FH   MOV  *R11+,R13                 * BL @..FH / DATA routine: calls a
+       DECT R10                       * routine of bank 4 from bank 6 or 7
+       MOV  R11,*R10
+       DECT R10
+       MOV  @CMBANK,*R10
+       CLR  @>6008
+       BL   *R13
+       MOV  *R10+,R12
+       MOV  *R10+,R11
+       CLR  *R12
+       B    *R11
+
+* C: the files to the clipboard (their disk and its image kept)
+CMCOPY BL   @C7FH
+       DATA CMSELS
+       MOV  @CMSEL,R0
+       JNE  CMCO0
+       BL   @C7GO
+       DATA >6008,CMLOOP
+CMCO0
+       CLR  @CMCLN
+       LI   R7,CMCAT-16
+       LI   R6,CMCLIP
+CMCO1  BL   @C7FH
+       DATA CMSELN
+       MOV  R0,R0
+       JEQ  CMCO3
+       MOV  R7,R0
+       MOV  R6,R1
+       LI   R2,10                     * the name and the size
+CMCO2  MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMCO2
+       MOV  @C.SIZE(R7),*R1+
+       CLR  *R1
+       AI   R6,16
+       INC  @CMCLN
+       JMP  CMCO1
+CMCO3  MOV  @CMRDSK,@CMCLD
+       MOV  @CMRDSK,R0
+       DEC  R0
+       SLA  R0,4
+       AI   R0,CMMAPS
+       LI   R1,CMCLM
+       BL   @C7FH
+       DATA CMSCPY
+       MOV  @CMRN,R2                  * the marks off
+       LI   R1,CMCAT+C.MARK
+       CLR  R0
+CMCO4  MOVB R0,*R1
+       AI   R1,16
+       DEC  R2
+       JNE  CMCO4
+       BL   @C7FH
+       DATA CMDPAN
+       BL   @C7FH                 * "Copied: n files, DSKn"
+       DATA CMLCLR
+       LI   R1,CMMCPD
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMCLN,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMMFDK
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMCLD,R0
+       BL   @C7FH
+       DATA CMLNUM
+       BL   @C7FH
+       DATA CMMSHW
+       BL   @C7GO
+       DATA >6008,CMLOOP
+
+* V: the clipboard's files to this disk
+CMPAST MOV  @CMCLN,R0
+       JNE  CMPA1
+       LI   R1,CMMNCP                 * "Nothing copied: C first."
+       BL   @C7GO
+       DATA >6008,CMMSGL
+CMPA1  MOV  @CMRVAL,R0
+       JNE  CMPA2
+       LI   R1,CMNOIM
+       BL   @C7GO
+       DATA >6008,CMMSGL
+CMPA2  C    @CMRDSK,@CMCLD
+       JNE  CMPA3
+       LI   R1,CMMSDK                 * "Not on the same disk."
+       BL   @C7GO
+       DATA >6008,CMMSGL
+CMPA3  BL   @C7FH                 * the image of the copy still there?
+       DATA CMSMAP
+       MOV  @CMCLD,R0
+       DEC  R0
+       SLA  R0,4
+       AI   R0,CMMAPS
+       LI   R1,CMCLM
+CMPA4  CB   *R0+,*R1+
+       JNE  CMPA5
+       DEC  R0
+       MOVB *R0+,R2
+       JNE  CMPA4
+       JMP  CMPA6
+CMPA5  CLR  @CMCLN
+       LI   R1,CMMCHG                 * "Another image on that disk: copy again."
+       BL   @C7GO
+       DATA >6008,CMMSGA
+CMPA6  CLR  @CMNEED                   * there already: overwrite, Y/N; the space
+       LI   R6,CMCLIP
+       MOV  @CMCLN,@CMJ
+CMPA7  CLR  @12(R6)                   * (the size, then the skip flag)
+       MOV  R6,R1
+       BL   @CMCFND                   * R7 = the same name here, 0 none
+       A    @10(R6),@CMNEED
+       MOV  R7,R7
+       JEQ  CMPA9
+       MOV  R6,R1
+       BL   @C7FH
+       DATA CMTRIM
+       BL   @C7FH
+       DATA CMQOVW
+       MOV  R0,R0
+       JNE  CMPA8
+       SETO @12(R6)                   * skipped
+       S    @10(R6),@CMNEED
+       JMP  CMPA9
+CMPA8  S    @C.SIZE(R7),@CMNEED       * its place is freed
+CMPA9  AI   R6,16
+       DEC  @CMJ
+       JNE  CMPA7
+       MOV  @CMNEED,R0                * enough space?
+       JLT  CMPB1
+       C    R0,@CMRFRE
+       JLE  CMPB1
+       BL   @C7FH                 * "Not enough space: n sectors, m free."
+       DATA CMLCLR
+       LI   R1,CMMSP1
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMNEED,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMMSP2
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMRFRE,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMMSP3
+       BL   @C7FH
+       DATA CMLSTR
+       BL   @C7FH
+       DATA CMMSHW
+       BL   @C7GO
+       DATA >6008,CMLOOP
+CMPB1  CLR  @CMK                      * the files, one by one
+       LI   R6,CMCLIP
+       MOV  @CMCLN,@CMJ
+CMPB2  MOV  @12(R6),R0
+       JNE  CMPB4
+       INC  @CMK
+       BL   @C7FH                 * the box: "DSKa -> DSKb", the name, n of m
+       DATA CMCPBX
+       BL   @CMCPF                    * copy it -> R0 = error
+       MOV  R0,R0
+       JEQ  CMPB4
+       BL   @C7FH                 * stopped: say where
+       DATA CMLCLR
+       MOV  R6,R1
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       LI   R1,CMMCER                 * ": not copied (error n)."
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMI,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMDOT
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMLINE                 * (kept for after the drawing)
+       LI   R2,CVMSG
+CMPB3  MOVB *R1+,*R2+
+       JNE  CMPB3
+       BL   @C7FH
+       DATA CMRLD
+       LI   R1,CVMSG
+       BL   @C7GO
+       DATA >6008,CMMSGA
+CMPB4  AI   R6,16
+       DEC  @CMJ
+       JNE  CMPB2
+       BL   @C7FH
+       DATA CMRLD
+       LI   R1,CMMDON
+       BL   @C7GO
+       DATA >6008,CMMSGA
+* the clipboard's name R1 in this catalog -> R7 = the entry, 0 none
+CMCFND LI   R7,CMCAT
+       MOV  @CMRN,R2
+       JEQ  CMCF8
+CMCF1  MOV  R1,R3
+       MOV  R7,R4
+       LI   R0,5
+CMCF2  C    *R3+,*R4+
+       JNE  CMCF3
+       DEC  R0
+       JNE  CMCF2
+       B    *R11
+CMCF3  AI   R7,16
+       DEC  R2
+       JNE  CMCF1
+CMCF8  CLR  R7
+       B    *R11
+* copy the clipboard's file R6 from CMCLD to CMRDSK -> R0 = error (CMI)
+CMCPF  DECT R10
+       MOV  R11,*R10
+       LI   R0,FNVDP                  * its name, 10
+       MOV  R6,R1
+       BL   @C7FH
+       DATA CMV10
+       CLR  @SUBINF+2                 * >14: its information
+       LI   R0,CMVBUF
+       MOV  R0,@SUBINF
+       LI   R1,>1400
+       MOV  @CMCLD,R2
+       CLR  R3
+       LI   R4,FNVDP
+       LI   R5,>2000
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,@CMI
+       JNE  CMCP99
+       LI   R0,SUBINF+2               * kept
+       LI   R1,CMINF
+       LI   R2,8
+CMCF4  MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMCF4
+       MOV  @SUBINF+2,@CMTOT
+       LI   R1,>1500                  * >15: the file made
+       MOV  @CMRDSK,R2
+       CLR  R3
+       LI   R4,FNVDP
+       LI   R5,>2000
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,@CMI
+       JNE  CMCP99
+       CLR  @CMSEC
+CMCF5  MOV  @CMTOT,R3                 * 16 sectors at a time
+       S    @CMSEC,R3
+       JEQ  CMCP99
+       CI   R3,16
+       JLE  CMCF6
+       LI   R3,16
+CMCF6  MOV  R3,@CMNEED
+       LI   R0,CMVBUF
+       MOV  R0,@SUBINF
+       MOV  @CMSEC,@SUBINF+2
+       LI   R1,>1400
+       MOV  @CMCLD,R2
+       SWPB R3
+       LI   R4,FNVDP
+       LI   R5,>2000
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,@CMI
+       JNE  CMCP99
+       LI   R0,CMVBUF
+       MOV  R0,@SUBINF
+       MOV  @CMSEC,@SUBINF+2
+       LI   R1,>1500
+       MOV  @CMRDSK,R2
+       MOV  @CMNEED,R3
+       SWPB R3
+       LI   R4,FNVDP
+       LI   R5,>2000
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,@CMI
+       JNE  CMCP99
+       A    @CMNEED,@CMSEC
+       BL   @C7FH                 * the bar
+       DATA CMBAR
+       JMP  CMCF5
+CMCP99 MOV  @CMI,R0
+       MOV  *R10+,R11
+       B    *R11
+* D: delete the files, after Y (DELETE in the PAB)
+CMFDEL BL   @C7FH
+       DATA CMSELS
+       MOV  @CMSEL,R0
+       JNE  CMFD_1
+       BL   @C7GO
+       DATA >6008,CMLOOP
+CMFD_1 BL   @C7FH                 * "Delete NAME? Y/N" / "Delete n files? Y/N"
+       DATA CMLCLR
+       LI   R1,CMQDEL
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMONE,R0
+       JEQ  CMFD_2
+       MOV  @CMRCUR,R1
+       SLA  R1,4
+       AI   R1,CMCAT
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       JMP  CMFD_3
+CMFD_2 MOV  @CMSEL,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMTFLS
+       BL   @C7FH
+       DATA CMLSTR
+CMFD_3 LI   R1,CMQYN
+       BL   @C7FH
+       DATA CMLSTR
+       BL   @C7FH
+       DATA CMASK
+       MOV  R0,R0
+       JNE  CMFD_4
+       BL   @C7GO
+       DATA >6008,CMRDRW
+CMFD_4 LI   R7,CMCAT-16
+CMFD_5 BL   @C7FH
+       DATA CMSELN
+       MOV  R0,R0
+       JEQ  CMFD_8
+       BL   @C7FH
+       DATA CMPNMF
+       LI   R1,>0700
+       CLR  R2
+       BL   @PABNEW
+       LI   R1,>0700
+       BL   @PABOP
+       MOV  R0,R0
+       JEQ  CMFD_5
+       BL   @CMFERR                   * "NAME: error n" (the protected ones)
+       BL   @C7FH
+       DATA CMRLD
+       LI   R1,CVMSG
+       BL   @C7GO
+       DATA >6008,CMMSGA
+CMFD_8 BL   @C7FH
+       DATA CMRLD
+       BL   @C7FH
+       DATA CMSMAP
+       BL   @C7GO
+       DATA >6008,CMRDRW
+* "NAME: error n." -> CVMSG (R7 the file, R0 the error)
+CMFERR DECT R10
+       MOV  R11,*R10
+       MOV  R0,R5
+       BL   @C7FH
+       DATA CMLCLR
+       MOV  R7,R1
+       LI   R2,10
+       BL   @C7FH
+       DATA CMLNAM
+       LI   R1,CMMFER
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  R5,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMDOT
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R0,CMLINE
+       LI   R1,CVMSG
+       BL   @C7FH
+       DATA CMSCPY
+       MOV  *R10+,R11
+       B    *R11
+
+* R: rename the cursor's file (subprogram >13)
+CMFREN MOV  @CMRVAL,R0
+       JEQ  CMFR9
+       MOV  @CMRN,R0
+       JEQ  CMFR9
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMQNEW
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R2,10
+       BL   @C7FH
+       DATA CMINP
+       MOV  R0,R0
+       JNE  CMFR8
+       LI   R1,CMINB+1                * the new name, 10, padded
+       LI   R2,CMNAME
+       LI   R3,10
+CMFR1  MOVB *R1+,R0
+       JEQ  CMFR2
+       MOVB R0,*R2+
+       DEC  R3
+       JNE  CMFR1
+       JMP  CMFR3
+CMFR2  MOVB @C7SP,*R2+
+       DEC  R3
+       JNE  CMFR2
+CMFR3  LI   R1,CMNAME                 * not a name of the disk
+       BL   @CMCFND
+       MOV  R7,R7
+       JEQ  CMFR4
+       LI   R0,6
+       BL   @C7GO
+       DATA >6008,CMERR
+CMFR4  MOV  @CMRCUR,R7
+       SLA  R7,4
+       AI   R7,CMCAT
+       LI   R0,FNVDP                  * the old name, then the new one after it
+       MOV  R7,R1
+       BL   @C7FH
+       DATA CMV10
+       LI   R0,FNVDP+10
+       LI   R1,CMNAME
+       BL   @C7FH
+       DATA CMV10
+       LI   R1,>1300
+       MOV  @CMRDSK,R2
+       CLR  R3
+       LI   R4,FNVDP+10
+       LI   R5,FNVDP
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,R0
+       JEQ  CMFR7
+       BL   @CMFERR
+       BL   @C7FH
+       DATA CMRLD
+       LI   R1,CVMSG
+       BL   @C7GO
+       DATA >6008,CMMSGA
+CMFR7  BL   @C7FH
+       DATA CMRLD
+CMFR8  BL   @C7GO
+       DATA >6008,CMRDRW
+CMFR9  BL   @C7GO
+       DATA >6008,CMLOOP
+
+* P: the files protected / unprotected, each the other way (subprogram >12)
+CMFPRO BL   @C7FH
+       DATA CMSELS
+       MOV  @CMSEL,R0
+       JEQ  CMFR9
+       LI   R7,CMCAT-16
+CMFP1  BL   @C7FH
+       DATA CMSELN
+       MOV  R0,R0
+       JEQ  CMFP8
+       LI   R0,FNVDP
+       MOV  R7,R1
+       BL   @C7FH
+       DATA CMV10
+       LI   R3,>FF00                  * protect, if it is not
+       MOVB @C.TYPE(R7),R0
+       JGT  CMFP2
+       CLR  R3
+CMFP2  LI   R1,>1200
+       MOV  @CMRDSK,R2
+       LI   R4,FNVDP
+       CLR  R5
+       BL   @C7FH
+       DATA CMSUB
+       MOV  R0,R0
+       JEQ  CMFP1
+       BL   @CMFERR
+       BL   @C7FH
+       DATA CMRLD
+       LI   R1,CVMSG
+       BL   @C7GO
+       DATA >6008,CMMSGA
+CMFP8  MOV  @CMRCUR,@CMSEC           * the cursor kept
+       MOV  @CMRTOP,@CMTOT
+       BL   @C7FH
+       DATA CMRLD
+       MOV  @CMSEC,@CMRCUR
+       MOV  @CMTOT,@CMRTOP
+       BL   @C7GO
+       DATA >6008,CMRDRW
+
+* favourites: DSK1.APEFAV (DIS/VAR 80), "FOLDER/NAME n" a record
+********************************************************************************
+CMFVNM BYTE 11
+       TEXT 'DSK1.APEFAV'
+       EVEN
+CMFVPN MOV  R11,R9
+       LI   R0,CMFVNM
+       LI   R1,PNAME
+       LI   R2,12
+CMFP_1 MOVB *R0+,*R1+
+       DEC  R2
+       JNE  CMFP_1
+       B    *R9
+* read them (none if the file is not there)
+CMFVLD DECT R10
+       MOV  R11,*R10
+       CLR  @CMFAVN
+       BL   @CMFVPN
+       LI   R1,>0014                  * OPEN DIS/VAR input
+       LI   R2,80
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMFL_9
+CMFL_1 MOV  @CMFAVN,R0
+       CI   R0,CMFVMX
+       JHE  CMFL_8
+       LI   R1,>0200
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMFL_8
+       LI   R0,PAB+5                  * the characters read
+       BL   @VRA
+       MOVB @VDPRD,R2
+       SRL  R2,8
+       LI   R0,VBUF
+       LI   R1,RECBUF
+       BL   @VMBR
+       CLR  R0
+       MOVB R0,*R1
+       MOV  @CMFAVN,R3                * "FOLDER/NAME n" -> 18 characters, the disk
+       MPY  @CM20,R3
+       AI   R4,CMFAVS
+       LI   R1,RECBUF
+       LI   R2,18
+CMFL_2 MOVB *R1+,R0
+       JEQ  CMFL_3
+       CB   R0,@C7SP
+       JEQ  CMFL_3
+       MOVB R0,*R4+
+       DEC  R2
+       JNE  CMFL_2
+CMFL_3 CLR  R3
+       MOVB R3,*R4
+       A    R2,R4
+       MOVB *R1,R0                    * the disk after the space
+       AI   R0,->3000
+       CI   R0,>0100
+       JL   CMFL_1
+       CI   R0,>0300
+       JH   CMFL_1
+       MOVB R0,*R4
+       INC  @CMFAVN
+       JMP  CMFL_1
+CMFL_8 LI   R1,>0100
+       BL   @PABOP
+CMFL_9 MOV  *R10+,R11
+       B    *R11
+CM20   DATA 20
+* write them
+CMFVSV DECT R10
+       MOV  R11,*R10
+       BL   @CMFVPN
+       LI   R1,>0012                  * OPEN DIS/VAR output
+       LI   R2,80
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMFS_9
+       CLR  @CMI
+CMFS_1 C    @CMI,@CMFAVN
+       JHE  CMFS_8
+       BL   @C7FH
+       DATA CMLCLR
+       MOV  @CMI,R1
+       MPY  @CM20,R1
+       AI   R2,CMFAVS
+       MOV  R2,R5
+       MOV  R2,R1
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMSP
+       BL   @C7FH
+       DATA CMLSTR
+       MOVB @18(R5),R0
+       SRL  R0,8
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,VBUF                   * the record
+       LI   R1,CMLINE
+       BL   @C7FH
+       DATA CMSTRL
+       MOV  R2,R5
+       BL   @VMBW
+       LI   R0,PAB+5
+       SWPB R5
+       MOV  R5,R1
+       BL   @VSBW
+       LI   R1,>0300                  * WRITE
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMFS_8
+       INC  @CMI
+       JMP  CMFS_1
+CMFS_8 MOV  R0,R5
+       LI   R1,>0100
+       BL   @PABOP
+       MOV  R5,R0
+CMFS_9 MOV  *R10+,R11
+       B    *R11
+
+* F: the favourites in a box; ENTER mounts, A adds the left image, D
+* deletes, S saves to DSK1.APEFAV, FCTN-9 back
+CMFAV  CLR  @CMFCUR
+CMFV1  LI   R0,4*40+6                 * the box: rows 4-18, columns 6-33
+       LI   R1,CMFVT
+       LI   R2,28
+       BL   @C7FH
+       DATA CMPINV
+       CLR  @CMJ
+CMFV2  MOV  @CMJ,R4
+       MOV  R4,R0
+       AI   R0,5
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,@CMK
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMSP
+       BL   @C7FH
+       DATA CMLSTR
+       C    R4,@CMFAVN
+       JHE  CMFV3
+       MPY  @CM20,R4
+       AI   R5,CMFAVS
+       MOV  R5,R1
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R3,21
+       BL   @C7FH
+       DATA CMPADN
+       LI   R1,CMTDSK
+       BL   @C7FH
+       DATA CMLSTR
+       MOVB @18(R5),R0
+       SRL  R0,8
+       BL   @C7FH
+       DATA CMLNUM
+CMFV3  MOV  @CMK,R0
+       AI   R0,6
+       LI   R1,CMLINE
+       LI   R2,28
+       MOV  @CMJ,R3
+       C    R3,@CMFCUR
+       JNE  CMFV4
+       MOV  @CMFAVN,R3
+       JEQ  CMFV4
+       BL   @C7FH
+       DATA CMPINV
+       JMP  CMFV5
+CMFV4  BL   @C7FH
+       DATA CMPPAD
+CMFV5  INC  @CMJ
+       MOV  @CMJ,R0
+       CI   R0,CMFVMX
+       JL   CMFV2
+       LI   R0,17*40+6
+       LI   R1,CMFVK1
+       LI   R2,28
+       BL   @C7FH
+       DATA CMPINV
+       LI   R0,18*40+6
+       LI   R1,CMFVK2
+       LI   R2,28
+       BL   @C7FH
+       DATA CMPINV
+       BL   @C7FH
+       DATA CMWKEY
+       CI   R0,K.UP
+       JNE  CMFV6
+       MOV  @CMFCUR,R0
+       JEQ  CMFV1
+       DEC  @CMFCUR
+       JMP  CMFV1
+CMFV6  CI   R0,K.DOWN
+       JNE  CMFV7
+       MOV  @CMFCUR,R0
+       INC  R0
+       C    R0,@CMFAVN
+       JHE  CMFV1
+       INC  @CMFCUR
+       JMP  CMFV1
+CMFV7  CI   R0,K.BACK
+       JNE  CMFV8
+       BL   @C7GO
+       DATA >6008,CMRDRW
+CMFV8  CI   R0,'D'
+       JEQ  CMFVD
+       CI   R0,'A'
+       JEQ  CMFVA
+       CI   R0,'S'
+       JEQ  CMFVS
+       CI   R0,K.ENTR
+       JNE  CMFV9
+       B    @CMFVM
+CMFV9  B    @CMFV1
+CMFVD  MOV  @CMFAVN,R0                * D: the entry out
+       JEQ  CMFV9
+       MOV  @CMFCUR,R1
+       MPY  @CM20,R1
+       AI   R2,CMFAVS
+       MOV  @CMFAVN,R3
+       MPY  @CM20,R3
+       AI   R4,CMFAVS
+CMFVD1 C    R2,R4
+       JHE  CMFVD2
+       MOV  @20(R2),*R2+
+       JMP  CMFVD1
+CMFVD2 DEC  @CMFAVN
+       MOV  @CMFCUR,R0
+       C    R0,@CMFAVN
+       JL   CMFV9
+       MOV  @CMFAVN,R0
+       JEQ  CMFV9
+       DEC  @CMFCUR
+       JMP  CMFV9
+CMFVS  BL   @CMFVSV                   * S: saved
+       MOV  R0,R0
+       JEQ  CMFVS1
+       BL   @CMFVER
+       JMP  CMFV9
+CMFVS1 LI   R1,CMMSAV
+       BL   @C7FH
+       DATA CMMSG
+       JMP  CMFV9
+CMFVA  MOV  @CMROOT,R0                * A: the left image, the disk asked
+       JNE  CMFVA9
+       MOV  @CMFAVN,R0
+       CI   R0,CMFVMX
+       JHE  CMFVA9
+       BL   @C7FH
+       DATA CMLENT
+       MOV  R0,R0
+       JNE  CMFVA9
+       MOV  R7,R1
+       BL   @C7FH
+       DATA CMMKP
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMQM1
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMPATH
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMQM2
+       BL   @C7FH
+       DATA CMLSTR
+       BL   @C7FH
+       DATA CMADSK
+       MOV  R0,R5
+       JEQ  CMFV9
+       MOV  @CMFAVN,R1
+       MPY  @CM20,R1
+       AI   R2,CMFAVS
+       LI   R0,CMPATH
+       MOV  R2,R1
+       BL   @C7FH
+       DATA CMSCPY
+       SWPB R5
+       MOVB R5,@18(R2)
+       INC  @CMFAVN
+       B    @CMFV1
+CMFVA9 LI   R1,CMMFVA                 * "Choose an image in a folder first."
+       BL   @C7FH
+       DATA CMMSG
+       B    @CMFV1
+CMFVER MOV  R11,R7                    * a file error: its number
+       MOV  R0,R5
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMMFER+2
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  R5,R0
+       BL   @C7FH
+       DATA CMLNUM
+       BL   @C7FH
+       DATA CMMSHW
+       B    *R7
+* ENTER: CDIR its folder, MDSK, CDIR back
+CMFVM  MOV  @CMFAVN,R0
+       JNE  CMFM0
+       B    @CMFV1
+CMFM0  MOV  @CMFCUR,R1
+       MPY  @CM20,R1
+       AI   R2,CMFAVS
+       MOV  R2,R6
+       MOV  R2,R0                     * mounted already?
+       LI   R1,CMPATH
+       BL   @C7FH
+       DATA CMSCPY
+       BL   @C7FH
+       DATA CMMNTQ
+       MOV  R0,R0
+       JEQ  CMFM1
+       MOV  R0,R5
+       BL   @C7FH
+       DATA CMLCLR
+       LI   R1,CMPATH
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R1,CMMONT
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  R5,R0
+       BL   @C7FH
+       DATA CMLNUM
+       BL   @C7FH
+       DATA CMMSHW
+       B    @CMFV1
+CMFM1  MOV  R6,R1                     * the folder -> CMNAME; the name -> CMNAM2
+       LI   R2,CMNAME
+CMFM2  MOVB *R1+,R0
+       JEQ  CMFM3
+       CB   R0,@C7SL
+       JEQ  CMFM3
+       MOVB R0,*R2+
+       JMP  CMFM2
+CMFM3  CLR  R0
+       MOVB R0,*R2
+       LI   R2,CMNAM2
+CMFM4  MOVB *R1+,*R2+
+       JNE  CMFM4
+       LI   R1,CMNAME
+       BL   @C7FH
+       DATA CMCDIR
+       CI   R0,>FF
+       JNE  CMFM8
+       LI   R0,>1000
+       MOVB @18(R6),R2
+       SRL  R2,8
+       MOV  R2,@CMRDSK
+       LI   R1,CMNAM2
+       BL   @C7FH
+       DATA CMNCMD
+       MOV  R0,R5
+       LI   R1,CMFOLD                 * back to the folder of the panel
+       BL   @C7FH
+       DATA CMCDIR
+       MOV  R5,R0
+       CI   R0,>FF
+       JNE  CMFM8
+       BL   @C7FH
+       DATA CMSMAP
+       MOV  @CMROOT,R0
+       JNE  CMFM5
+       BL   @C7FH
+       DATA CMREFL
+CMFM5  BL   @C7GO
+       DATA >6008,CMAFT
+CMFM8  MOV  R0,@CMERRV
+       MOV  @CMROOT,R0
+       JNE  CMFM9
+       BL   @C7FH
+       DATA CMREFL
+CMFM9  MOV  @CMERRV,R0
+       BL   @C7GO
+       DATA >6008,CMERR
+
+* I: the disk's information; N its volume name
+CMINFO MOV  @CMRVAL,R0
+       JNE  CMIF1
+       LI   R1,CMNOIM
+       BL   @C7GO
+       DATA >6008,CMMSGL
+CMIF1  LI   R0,6*40+5                 * the box: rows 6-15, columns 5-34
+       LI   R4,CFIFTX
+       LI   R5,10
+CMIF2  LI   R1,>2000
+       LI   R2,30
+       BL   @VFILL
+       MOV  R4,R1
+       BL   @PRZ
+       MOV  R1,R4
+       AI   R0,40
+       DEC  R5
+       JNE  CMIF2
+       BL   @C7FH                     * "DSKn"
+       DATA CMLCLR
+       LI   R1,CMTDSK
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMRDSK,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,6*40+7
+       LI   R1,CMLINE
+       BL   @PRZ
+       LI   R0,7*40+18                * the volume
+       LI   R1,CMVOL
+       LI   R2,10
+       BL   @VMBW
+       LI   R0,8*40+18                * the image
+       MOV  @CMRDSK,R1
+       DEC  R1
+       SLA  R1,4
+       AI   R1,CMMAPS
+       BL   @PRZ
+       BL   @C7FH                     * the sectors: total, free
+       DATA CMLCLR
+       MOV  @CMRTOT,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R1,CMTFR2
+       BL   @C7FH
+       DATA CMLSTR
+       MOV  @CMRFRE,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,9*40+18
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @C7FH                     * the files
+       DATA CMLCLR
+       MOV  @CMRN,R0
+       BL   @C7FH
+       DATA CMLNUM
+       LI   R0,10*40+18
+       LI   R1,CMLINE
+       BL   @PRZ
+       LI   R1,CFTNO                  * protected
+       MOV  @CMRDSK,R2
+       MOVB @CMMPR-1(R2),R0
+       CB   R0,@C7P
+       JNE  CMIF4
+       LI   R1,CFTYES
+CMIF4  LI   R0,11*40+18
+       BL   @PRZ
+       BL   @C7FH
+       DATA CMWKEY
+       CI   R0,'N'
+       JEQ  CMIF5
+       BL   @C7GO
+       DATA >6008,CMRDRW
+CMIF5  BL   @C7FH                     * N: the volume name
+       DATA CMLCLR
+       LI   R1,CMQVOL
+       BL   @C7FH
+       DATA CMLSTR
+       LI   R2,10
+       BL   @C7FH
+       DATA CMINP
+       MOV  R0,R0
+       JNE  CMIF8
+       LI   R1,CMINB+1
+       LI   R2,CMSVOL
+       LI   R3,10
+CMIF6  MOVB *R1+,R0
+       JEQ  CMIF7
+       MOVB R0,*R2+
+       DEC  R3
+       JNE  CMIF6
+       JMP  CMIF7B
+CMIF7  MOVB @C7SP,*R2+
+       DEC  R3
+       JNE  CMIF7
+CMIF7B MOV  @CMRDSK,R2
+       BL   @C7FH
+       DATA CMVOLW
+       BL   @C7FH
+       DATA CMSMAP
+       BL   @C7FH
+       DATA CMRLD
+CMIF8  BL   @C7GO
+       DATA >6008,CMRDRW
+
+       .ifdef ITALIAN
+       COPY "cmf_it.a99"
+       .else
+       COPY "cmf_en.a99"
+       .endif
+C7SP   TEXT ' '
+C7P    TEXT 'p'
+C7SL   TEXT '/'
+       EVEN

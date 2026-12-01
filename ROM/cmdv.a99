@@ -1,0 +1,1350 @@
+********************************************************************************
+* APEDSK COMMANDER, bank 5: the viewer (T), printing (L), running an E/A 5
+* program (X), the help (AID). Called from bank 4 with FARX; the file is the
+* catalog entry at CMVW, on disk CMRDSK. A message for bank 4 to show after:
+* CMMSGV (its text copied to CVMSG, in the 32K).
+*
+* The viewer keeps the file in the 32K at >C000 (16K at most):
+* - DIS/FIX, DIS/VAR: the records (length, characters), shown as text; a
+*   DIS/VAR 163 file whose records end with 0 after a line number is a BASIC
+*   program saved with MERGE, listed;
+* - PROGRAM: its sectors; a TI BASIC / Extended BASIC program (8 bytes: the
+*   XOR of the next two, the line table's end and start, the top) is listed
+*   from its line table; anything else in hexadecimal;
+* - INT/FIX, INT/VAR: hexadecimal.
+* H switches to hexadecimal (the sectors) and back. Labels start with CV.
+********************************************************************************
+CVMODE EQU  CV+400                    * 0 text, 1 hex, 2 BASIC program, 3 MERGE
+CVN    EQU  CV+402                    * the lines (records, program lines, 8 bytes)
+CVTOP  EQU  CV+404
+CVLAST EQU  CV+406                    * the first line not drawn whole
+CVTRN  EQU  CV+408                    * <> 0: only the start of the file
+CVSIZE EQU  CV+410                    * hex: the bytes
+CVW1   EQU  CV+412                    * BASIC: the line table's end, start, top
+CVW2   EQU  CV+414
+CVW3   EQU  CV+416
+CVLL   EQU  CV+418                    * the length of the line made
+CVHEX  EQU  CV+420                    * H: hexadecimal
+CVEND  EQU  CV+422                    * the end of the records kept
+CVK    EQU  CV+424
+CVROW  EQU  CV+426
+CVPTR  EQU  CV+428
+CVCNT  EQU  CV+430
+CVLAT  EQU  CV+432                    * the last character made: a letter or digit
+CVNB   EQU  CV+434                    * a number's digits (6)
+CVMSG  EQU  CV+440                    * a message for bank 4 (40)
+CVDI   EQU  CV+480                    * drawing: the line, the row, the column
+CVDR   EQU  CV+482
+CVDC   EQU  CV+484
+CVBASE EQU  >C000                     * the file
+CVBMAX EQU  >FF00                     * (its end)
+CVLB   EQU  >BC00                     * one line being made (500)
+CVLBMX EQU  500
+
+* the catalog entry -> R7, its type (1-5) -> R6
+CVENT  MOV  @CMVW,R7
+       MOVB @C.TYPE(R7),R6
+       SRL  R6,8
+       ANDI R6,7
+       B    *R11
+
+********************************************************************************
+* T: the viewer
+********************************************************************************
+CVVIEW DECT R10
+       MOV  R11,*R10
+       CLR  @CVHEX
+CVV0   BL   @CVLOAD                   * the file, its mode
+       MOV  R0,R0
+       JEQ  CVV1
+       BL   @CVERR                    * could not be read
+       JMP  CVV9
+CVV1   CLR  @CVTOP
+CVV2   BL   @CVDRAW
+CVV3   BL   @KEY
+       MOV  R0,R0
+       JEQ  CVV3
+       CI   R0,K.BACK
+       JEQ  CVV9
+       CI   R0,K.UP
+       JNE  CVV4
+       MOV  @CVTOP,R0
+       JEQ  CVV3
+       DEC  @CVTOP
+       JMP  CVV2
+CVV4   CI   R0,K.DOWN
+       JNE  CVV5
+       MOV  @CVTOP,R0
+       INC  R0
+       C    R0,@CVN
+       JHE  CVV3
+       INC  @CVTOP
+       JMP  CVV2
+CVV5   CI   R0,' '                    * a page
+       JNE  CVV6
+       MOV  @CVLAST,R0
+       C    R0,@CVN
+       JHE  CVV3
+       C    R0,@CVTOP
+       JH   CVV5B
+       INC  R0
+CVV5B  MOV  R0,@CVTOP
+       JMP  CVV2
+CVV6   ANDI R0,>DF                    * upper case
+       CI   R0,'H'
+       JNE  CVV3
+       INV  @CVHEX
+       JMP  CVV0
+CVV9   MOV  *R10+,R11
+       B    *R11
+
+* the file for the viewer or the printer -> CVMODE, CVN; R0 <> 0: an error
+CVLOAD DECT R10
+       MOV  R11,*R10
+       CLR  @CVTRN
+       BL   @CVENT
+       MOV  @CVHEX,R0
+       JNE  CVL5
+       CI   R6,2                      * DIS/FIX, DIS/VAR: the records
+       JH   CVL5
+       BL   @CVRECS
+       MOV  R0,R0
+       JNE  CVL9
+       CLR  @CVMODE
+       CI   R6,2                      * MERGE?
+       JNE  CVL8
+       MOVB @C.RLEN(R7),R0
+       CB   R0,@CVB163
+       JNE  CVL8
+       MOV  @CVN,R0
+       JEQ  CVL8
+       MOVB @CVBASE,R1                * the first record: ends with 0
+       SRL  R1,8
+       CI   R1,3
+       JL   CVL8
+       MOVB @CVBASE(R1),R0
+       JNE  CVL8
+       LI   R0,3
+       MOV  R0,@CVMODE
+       DEC  @CVN                      * (the last record: >FFFF)
+       JMP  CVL8
+CVL5   BL   @CVRAW                    * the sectors
+       MOV  R0,R0
+       JNE  CVL9
+       LI   R0,1
+       MOV  R0,@CVMODE
+       MOV  @CVHEX,R0
+       JNE  CVL6
+       CI   R6,5
+       JNE  CVL6
+       BL   @CVISB                    * a BASIC program?
+       MOV  R0,R0
+       JEQ  CVL6
+       LI   R0,2
+       MOV  R0,@CVMODE
+       MOV  @CVW1,R0                  * its lines: the table / 4
+       S    @CVW2,R0
+       INC  R0
+       SRL  R0,2
+       MOV  R0,@CVN
+       JMP  CVL8
+CVL6   MOV  @CVSIZE,R0                * hex: 8 bytes a line
+       AI   R0,7
+       SRL  R0,3
+       MOV  R0,@CVN
+CVL8   CLR  R0
+CVL9   MOV  *R10+,R11
+       B    *R11
+CVB163 BYTE 163
+       EVEN
+
+* the records -> CVBASE (length, characters), CVN of them -> R0 = 0, or the error
+CVRECS DECT R10
+       MOV  R11,*R10
+       CLR  @CVN
+       LI   R0,CVBASE
+       MOV  R0,@CVEND
+       BL   @CVPNM                    * "DSKn.NAME"
+       MOV  @CMVW,R7
+       LI   R1,>0004                  * OPEN DIS/FIX sequential input
+       CI   R6,2
+       JNE  CVR1
+       LI   R1,>0014                  * DIS/VAR
+CVR1   MOVB @C.RLEN(R7),R2
+       SRL  R2,8
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CVR9
+CVR2   MOV  @CVEND,R0                 * room for one more?
+       AI   R0,256
+       CI   R0,CVBMAX
+       JHE  CVR7
+       LI   R1,>0200                  * READ
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CVR8                      * EOF (or an error: what was read stays)
+       LI   R0,PAB+5
+       BL   @VRA
+       MOVB @VDPRD,R2
+       MOV  @CVEND,R1
+       MOVB R2,*R1+
+       SRL  R2,8
+       JEQ  CVR3
+       MOV  R2,R4
+       LI   R0,VBUF
+       BL   @VMBR
+CVR3   MOV  R1,@CVEND
+       INC  @CVN
+       JMP  CVR2
+CVR7   SETO @CVTRN
+CVR8   LI   R1,>0100
+       BL   @PABOP
+       CLR  R0
+CVR9   MOV  *R10+,R11
+       B    *R11
+
+* the sectors -> CVBASE (64 at most), CVSIZE -> R0 = 0, or the error
+CVRAW  DECT R10
+       MOV  R11,*R10
+       LI   R0,FNVDP
+       MOV  @CMVW,R1
+       LI   R2,10
+       BL   @VMBW
+       CLR  @SUBINF+2                 * >14: how many
+       CLR  R4
+       BL   @CVSUB
+       MOV  R0,R0
+       JNE  CVW9
+       MOV  @SUBINF+2,R5
+       CI   R5,64
+       JLE  CVWA
+       LI   R5,64
+       SETO @CVTRN
+CVWA   MOV  R5,R0
+       SWPB R0
+       MOV  R0,@CVSIZE
+       CLR  @CVCNT                    * sectors read
+       LI   R0,CVBASE
+       MOV  R0,@CVPTR
+CVWB   MOV  R5,R4
+       S    @CVCNT,R4
+       JEQ  CVW8
+       CI   R4,16
+       JLE  CVWC
+       LI   R4,16
+CVWC   MOV  R4,@CVK
+       MOV  @CVCNT,@SUBINF+2
+       MOV  @CVK,R4
+       BL   @CVSUB
+       MOV  R0,R0
+       JNE  CVW9
+       LI   R0,CMVBUF
+       MOV  @CVPTR,R1
+       MOV  @CVK,R2
+       SWPB R2
+       BL   @VMBR
+       A    @CVK,@CVCNT
+       MOV  @CVK,R0
+       SWPB R0
+       A    R0,@CVPTR
+       JMP  CVWB
+CVW8   CLR  R0
+CVW9   MOV  *R10+,R11
+       B    *R11
+* >14 for the file in FNVDP on CMRDSK: R4 sectors (0: how many) from
+* SUBINF+2 -> R0 = error
+CVSUB  DECT R10
+       MOV  R11,*R10
+       LI   R0,CMVBUF
+       MOV  R0,@SUBINF
+       MOVB @CMRDSK+1,@>834C
+       SWPB R4
+       MOVB R4,@>834D
+       SWPB R4
+       LI   R0,FNVDP
+       MOV  R0,@>834E
+       LI   R0,>2000
+       MOVB R0,@>8350
+       LI   R1,>1400
+       BL   @SUBLNK
+       MOV  *R10+,R11
+       B    *R11
+* PNAME = "DSKn." + the name of the file (CMVW)
+CVPNM  LI   R1,PNAME
+       LI   R0,CVTDSK+1               * "DSK"
+       MOVB @CVB5,*R1+
+       MOVB *R0+,*R1+
+       MOVB *R0+,*R1+
+       MOVB *R0+,*R1+
+       MOV  @CMRDSK,R0
+       AI   R0,'0'
+       SWPB R0
+       MOVB R0,*R1+
+       MOVB @CVDOT,*R1+
+       MOV  @CMVW,R2
+       LI   R3,10
+CVPM1  MOVB *R2+,R0
+       CB   R0,@CVSP
+       JEQ  CVPM2
+       MOVB R0,*R1+
+       AB   @CVONE,@PNAME
+       DEC  R3
+       JNE  CVPM1
+CVPM2  B    *R11
+CVB5   BYTE 5
+       EVEN
+
+* the file's first 8 bytes: a BASIC program's header? -> R0 = 1; CVW1-3
+CVISB  MOV  @CVBASE+2,R1              * the line table's end
+       MOV  @CVBASE+4,R2              * its start
+       MOV  @CVBASE+6,R3              * the top
+       MOV  R1,R0
+       XOR  R2,R0
+       C    R0,@CVBASE
+       JEQ  CVI1
+       NEG  R0                        * protected (Extended BASIC)
+       C    R0,@CVBASE
+       JNE  CVI8
+CVI1   C    R2,R1                     * start <= end < top
+       JH   CVI8
+       C    R1,R3
+       JHE  CVI8
+       MOV  R1,R0
+       S    R2,R0
+       INC  R0
+       ANDI R0,3
+       JNE  CVI8
+       MOV  R3,R0                     * all of it read?
+       S    R2,R0
+       AI   R0,9
+       C    R0,@CVSIZE
+       JH   CVI8
+       MOV  R1,@CVW1
+       MOV  R2,@CVW2
+       MOV  R3,@CVW3
+       LI   R0,1
+       B    *R11
+CVI8   CLR  R0
+       B    *R11
+
+********************************************************************************
+* the lines
+********************************************************************************
+* line R0 of the file -> CVLB, CVLL
+CVLINE DECT R10
+       MOV  R11,*R10
+       MOV  R0,@CVK
+       CLR  @CVLL
+       CLR  @CVLAT
+       MOV  @CVMODE,R1
+       SLA  R1,1
+       MOV  @CVLTAB(R1),R1
+       B    *R1
+CVLTAB DATA CVLTXT,CVLHEX,CVLBAS,CVLMRG
+CVLEND MOV  *R10+,R11
+       B    *R11
+* text: record k, control characters as '.'
+CVLTXT BL   @CVREC                    * R1 = the record (length first)
+       MOVB *R1+,R2
+       SRL  R2,8
+       JEQ  CVLEND
+CVT1   MOVB *R1+,R0
+       CB   R0,@CVSP
+       JHE  CVT2
+       MOVB @CVDOT,R0
+CVT2   BL   @CVPUTB
+       DEC  R2
+       JNE  CVT1
+       JMP  CVLEND
+* hex: "0000 01 02 03 04 05 06 07 08 ........"
+CVLHEX MOV  @CVK,R4
+       SLA  R4,3
+       MOV  R4,R0
+       BL   @CVHEX4
+       LI   R0,>2000
+       BL   @CVPUTB
+       LI   R5,8
+       MOV  R4,R6
+CVH1   C    R6,@CVSIZE
+       JHE  CVH2
+       MOVB @CVBASE(R6),R0
+       BL   @CVHEX2
+       JMP  CVH3
+CVH2   LI   R1,CVTSP2
+       BL   @CVPUTS
+CVH3   LI   R0,>2000
+       BL   @CVPUTB
+       INC  R6
+       DEC  R5
+       JNE  CVH1
+       LI   R5,8
+CVH4   C    R4,@CVSIZE
+       JHE  CVLEND
+       MOVB @CVBASE(R4),R0
+       CB   R0,@CVSP
+       JL   CVH5
+       CB   R0,@CVTILD
+       JLE  CVH6
+CVH5   MOVB @CVDOT,R0
+CVH6   BL   @CVPUTB
+       INC  R4
+       DEC  R5
+       JNE  CVH4
+       JMP  CVLEND
+* BASIC program: line k (ascending) from the end of the line table
+CVLBAS MOV  @CVW1,R1
+       S    @CVW2,R1
+       INC  R1                        * the table's bytes
+       MOV  @CVK,R2
+       INC  R2
+       SLA  R2,2
+       S    R2,R1
+       AI   R1,CVBASE+8               * the entry: line number, pointer
+       MOVB *R1+,R0                   * (bytes: the words may be odd)
+       SWPB R0
+       MOVB *R1+,R0
+       SWPB R0
+       MOVB *R1+,R5
+       SWPB R5
+       MOVB *R1,R5
+       SWPB R5
+       BL   @CVNUM
+       LI   R0,>2000
+       BL   @CVPUTB
+       C    R5,@CVW2                  * the pointer inside the program?
+       JL   CVLEND
+       C    R5,@CVW3
+       JH   CVLEND
+       S    @CVW2,R5
+       AI   R5,CVBASE+8
+       MOV  R5,R1
+       BL   @CVDETK
+       JMP  CVLEND
+* MERGE: record k = line number, tokens, 0
+CVLMRG BL   @CVREC
+       INC  R1
+       MOVB *R1+,R0
+       SWPB R0
+       MOVB *R1+,R0
+       SWPB R0
+       MOV  R1,R5
+       BL   @CVNUM
+       LI   R0,>2000
+       BL   @CVPUTB
+       MOV  R5,R1
+       BL   @CVDETK
+       B    @CVLEND
+* record CVK -> R1 (its length byte)
+CVREC  LI   R1,CVBASE
+       MOV  @CVK,R2
+       JEQ  CVRC9
+CVRC1  MOVB *R1+,R0
+       SRL  R0,8
+       A    R0,R1
+       DEC  R2
+       JNE  CVRC1
+CVRC9  B    *R11
+
+* the BASIC tokens at R1, up to 0 -> the line
+CVDETK DECT R10
+       MOV  R11,*R10
+CVD1   CI   R1,CVBMAX
+       JHE  CVD9
+       MOVB *R1+,R0
+       JEQ  CVD9
+       JLT  CVD2                      * >80 and up: a token
+       BL   @CVPUTA                   * a character of a name
+       JMP  CVD1
+CVD2   CB   R0,@CVTSTR                * >C7 "string"
+       JNE  CVD4
+       LI   R0,'"'*256
+       BL   @CVPUTB
+       MOVB *R1+,R2
+       SRL  R2,8
+       JEQ  CVD3B
+CVD3   MOVB *R1+,R0
+       BL   @CVPUTB
+       CB   R0,@CVQUOT                * " doubled
+       JNE  CVD3A
+       BL   @CVPUTB
+CVD3A  DEC  R2
+       JNE  CVD3
+CVD3B  LI   R0,'"'*256
+       BL   @CVPUTB
+       CLR  @CVLAT
+       JMP  CVD1
+CVD4   CB   R0,@CVTUNQ                * >C8 unquoted: numbers, names
+       JNE  CVD5
+       MOVB *R1+,R2
+       SRL  R2,8
+       JEQ  CVD1
+CVD4A  MOVB *R1+,R0
+       BL   @CVPUTA
+       DEC  R2
+       JNE  CVD4A
+       JMP  CVD1
+CVD5   CB   R0,@CVTLNO                * >C9 a line number
+       JNE  CVD6
+       MOVB *R1+,R0
+       SWPB R0
+       MOVB *R1+,R0
+       SWPB R0
+       MOV  R1,R4
+       BL   @CVNUM
+       MOV  R4,R1
+       SETO @CVLAT
+       JMP  CVD1
+CVD6   MOV  R0,R4                     * a keyword: its text, its spacing
+       SRL  R4,8
+       AI   R4,->80
+       MOVB @CVCLS(R4),R5             * 0 none, 1 both sides, 2 before after a
+       SRL  R5,8                      * letter, 3 REM / ! (the rest as it is)
+       CI   R5,1
+       JLT  CVD7
+       JEQ  CVD6A
+       MOV  @CVLAT,R0                 * 2: after a letter or digit
+       JEQ  CVD7
+CVD6A  BL   @CVSPC
+CVD7   MOV  R1,@CVPTR
+       MOV  R4,R0                     * the keyword's text
+       BL   @CVKEYW
+       BL   @CVPUTS
+       MOV  @CVPTR,R1
+       CLR  @CVLAT
+       CI   R5,1
+       JEQ  CVD7A
+       CI   R5,3
+       JNE  CVD1
+       LI   R0,>2000                  * REM, !: the rest
+       BL   @CVPUTB
+CVD8   CI   R1,CVBMAX
+       JHE  CVD9
+       MOVB *R1+,R0
+       JEQ  CVD9
+       BL   @CVPUTB
+       JMP  CVD8
+CVD7A  LI   R0,>2000
+       BL   @CVPUTB
+       JMP  CVD1
+CVD9   MOV  *R10+,R11
+       B    *R11
+* a space, unless the line is empty or ends with one
+CVSPC  MOV  @CVLL,R3
+       JEQ  CVSP9
+       CB   @CVLB-1(R3),@CVSP
+       JEQ  CVSP9
+       LI   R0,>2000
+       B    @CVPUTB
+CVSP9  B    *R11
+* the keyword R0 (0 = >80) -> R1 = its text
+CVKEYW LI   R1,CVKEYS
+CVKW1  MOV  R0,R0
+       JEQ  CVKW9
+CVKW2  MOVB *R1+,R2
+       JNE  CVKW2
+       DEC  R0
+       JMP  CVKW1
+CVKW9  B    *R11
+
+* R0 high = a character -> the line (keeps R0-R9 but R3)
+CVPUTB MOV  @CVLL,R3
+       CI   R3,CVLBMX
+       JHE  CVPB9
+       MOVB R0,@CVLB(R3)
+       INC  @CVLL
+CVPB9  B    *R11
+* the same, and CVLAT: a letter or digit
+CVPUTA MOV  R11,R9
+       CLR  @CVLAT
+       CB   R0,@CVZERO
+       JL   CVPA5
+       CB   R0,@CVNINE
+       JLE  CVPA4
+       CB   R0,@CVBIGA
+       JL   CVPA5
+CVPA4  SETO @CVLAT
+CVPA5  MOV  R9,R11
+       JMP  CVPUTB
+* R1 = string ending with 0 -> the line
+CVPUTS MOV  R11,R9
+CVPS1  MOVB *R1+,R0
+       JEQ  CVPS9
+       BL   @CVPUTB
+       JMP  CVPS1
+CVPS9  B    *R9
+* R0 = a number -> the line in decimal (R0-R3, R8, R9 lost)
+CVNUM  MOV  R11,R8
+       MOV  R0,R1
+       LI   R2,CVNB+5
+CVN1   CLR  R0
+       DIV  @CV10,R0
+       AI   R1,'0'
+       SWPB R1
+       DEC  R2
+       MOVB R1,*R2
+       MOV  R0,R1
+       JNE  CVN1
+       MOV  R2,R1
+       LI   R0,CVNB+5
+       CLR  R2
+       MOVB R2,*R0
+       BL   @CVPUTS
+       B    *R8
+CV10   DATA 10
+
+* R0 = a word -> 4 hex digits; R0 high = a byte -> 2 (R0-R3, R8 lost)
+CVHEX4 MOV  R11,R8
+       MOV  R0,R2
+       LI   R1,4
+       JMP  CVHX1
+CVHEX2 MOV  R11,R8
+       MOV  R0,R2
+       LI   R1,2
+CVHX1  MOV  R2,R0
+       SRL  R0,12
+       MOV  R0,R3
+       MOVB @CVHEXD(R3),R0
+       MOV  R1,@CVROW
+       BL   @CVPUTB
+       MOV  @CVROW,R1
+       SLA  R2,4
+       DEC  R1
+       JNE  CVHX1
+       B    *R8
+CVHEXD TEXT '0123456789ABCDEF'
+
+********************************************************************************
+* the screen of the viewer
+********************************************************************************
+CVDRAW DECT R10
+       MOV  R11,*R10
+       BL   @CLS
+       LI   R0,0                      * the title: DSKn.NAME  TYPE
+       BL   @VWA
+       LI   R1,CVTDSK
+CVDR1  MOVB *R1+,R0
+       JEQ  CVDR2
+       MOVB R0,@VDPWD
+       JMP  CVDR1
+CVDR2  MOV  @CMRDSK,R0
+       AI   R0,'0'
+       SWPB R0
+       MOVB R0,@VDPWD
+       MOVB @CVDOT,@VDPWD
+       MOV  @CMVW,R1
+       LI   R2,10
+CVDR3  MOVB *R1+,R0
+       CB   R0,@CVSP
+       JEQ  CVDR4
+       MOVB R0,@VDPWD
+       DEC  R2
+       JNE  CVDR3
+CVDR4  MOV  @CVMODE,R1
+       SLA  R1,1
+       MOV  @CVMODT(R1),R1
+       LI   R0,24
+       BL   @PRZ
+       LI   R0,40                     * the lines above and below
+       LI   R1,>C400
+       LI   R2,40
+       BL   @VFILL
+       LI   R0,21*40
+       LI   R2,40
+       BL   @VFILL
+       MOV  @CVTOP,@CVDI              * the file's lines, from row 2
+       LI   R0,2
+       MOV  R0,@CVDR
+CVDR5  MOV  @CVDI,R0
+       C    R0,@CVN
+       JHE  CVDR9
+       MOV  @CVDR,R1
+       CI   R1,21
+       JHE  CVDR9
+       BL   @CVLINE
+       CLR  @CVDC                     * the line, 38 a row
+CVDR6  MOV  @CVDR,R0
+       CI   R0,21
+       JHE  CVDR9
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       INC  R0
+       LI   R1,CVLB
+       A    @CVDC,R1
+       MOV  @CVLL,R2
+       S    @CVDC,R2
+       JLE  CVDR8
+       CI   R2,38
+       JLE  CVDR7
+       LI   R2,38
+CVDR7  BL   @VMBW
+CVDR8  INC  @CVDR
+       LI   R0,38
+       A    R0,@CVDC
+       C    @CVDC,@CVLL
+       JL   CVDR6
+       INC  @CVDI                     * drawn whole
+       JMP  CVDR5
+CVDR9  MOV  @CVDI,@CVLAST
+       LI   R0,22*40+1                * "Lines 1-19 of 120", keys
+       BL   @VWA
+       LI   R1,CVTLIN
+       BL   @CVPRZC
+       MOV  @CVTOP,R0
+       INC  R0
+       BL   @CVPRN
+       MOVB @CVDASH,@VDPWD
+       MOV  @CVLAST,R0
+       BL   @CVPRN
+       LI   R1,CVTOF
+       BL   @CVPRZC
+       MOV  @CVN,R0
+       BL   @CVPRN
+       MOV  @CVTRN,R0
+       JEQ  CVDRA
+       LI   R1,CVTTRN
+       BL   @CVPRZC
+CVDRA  LI   R0,23*40+1
+       LI   R1,CVTKEY
+       BL   @PRZ
+       MOV  *R10+,R11
+       B    *R11
+* the string R1 at the VDP address set
+CVPRZC MOVB *R1+,R0
+       JEQ  CVPZ9
+       MOVB R0,@VDPWD
+       JMP  CVPRZC
+CVPZ9  B    *R11
+* R0 = a number at the VDP address set
+CVPRN  MOV  R11,R9
+       MOV  R0,R1
+       LI   R2,CVNB+5
+       CLR  R0
+       MOVB R0,*R2
+CVPN1  CLR  R0
+       DIV  @CV10,R0
+       AI   R1,'0'
+       SWPB R1
+       DEC  R2
+       MOVB R1,*R2
+       MOV  R0,R1
+       JNE  CVPN1
+       MOV  R2,R1
+       BL   @CVPRZC
+       B    *R9
+
+* the file can't be read: "Error n." for bank 4
+CVERR  MOV  R11,R9
+       MOV  R0,R4
+       ANDI R4,>FF
+       CI   R4,>FF                    * no such device (no PIO: not APEDSKPR)
+       JNE  CVE0
+       LI   R1,CVTNOD
+       MOV  R9,R11
+       B    @CVMSGT
+CVE0   LI   R1,CVTERR
+       LI   R2,CVMSG
+CVE1   MOVB *R1+,*R2+
+       JNE  CVE1
+       DEC  R2
+       MOV  R4,R1
+       ANDI R1,>FF
+       CLR  R0
+       DIV  @CV10,R0
+       MOV  R0,R0
+       JEQ  CVE2
+       AI   R0,'0'
+       SWPB R0
+       MOVB R0,*R2+
+CVE2   AI   R1,'0'
+       SWPB R1
+       MOVB R1,*R2+
+       MOVB @CVDOT,*R2+
+       CLR  R0
+       MOVB R0,*R2
+       LI   R0,CVMSG
+       MOV  R0,@CMMSGV
+       B    *R9
+* R1 = a message of this bank -> CVMSG, CMMSGV
+CVMSGT LI   R2,CVMSG
+CVMT1  MOVB *R1+,*R2+
+       JNE  CVMT1
+       LI   R0,CVMSG
+       MOV  R0,@CMMSGV
+       B    *R11
+
+********************************************************************************
+* L: the lines of the viewer to PIO (DIS/VAR 80, longer lines in pieces)
+********************************************************************************
+CVPRNT DECT R10
+       MOV  R11,*R10
+       CLR  @CVHEX
+       BL   @CVLOAD
+       MOV  R0,R0
+       JEQ  CVP0
+       BL   @CVERR
+       JMP  CVP99
+CVP0   LI   R1,CVTPWT                 * "Printing..."
+       LI   R0,22*40+1
+       BL   @PRZ
+       LI   R0,PNAME                  * PIO
+       LI   R1,CVPIO
+       LI   R2,4
+CVP1   MOVB *R1+,*R0+
+       DEC  R2
+       JNE  CVP1
+       LI   R1,>0012                  * OPEN DIS/VAR output
+       LI   R2,80
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JEQ  CVP2
+       BL   @CVERR
+       JMP  CVP99
+CVP2   CLR  @CVTOP                    * line by line
+CVP3   MOV  @CVTOP,R0
+       C    R0,@CVN
+       JHE  CVP8
+       BL   @CVLINE
+       CLR  R6
+CVP4   MOV  @CVLL,R2                  * 80 at a time
+       S    R6,R2
+       JGT  CVP5
+       MOV  R6,R6                     * an empty line: one empty record
+       JNE  CVP7
+       CLR  R2
+CVP5   CI   R2,80
+       JLE  CVP6
+       LI   R2,80
+CVP6   MOV  R2,R5
+       JEQ  CVP6A
+       LI   R0,VBUF
+       LI   R1,CVLB
+       A    R6,R1
+       BL   @VMBW
+CVP6A  LI   R0,PAB+5
+       MOV  R5,R1
+       SWPB R1
+       BL   @VSBW
+       LI   R1,>0300                  * WRITE
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CVP9
+       AI   R6,80
+       C    R6,@CVLL
+       JL   CVP4
+CVP7   INC  @CVTOP
+       JMP  CVP3
+CVP8   LI   R1,>0100
+       BL   @PABOP
+       LI   R1,CVTPOK                 * "Printed to PIO."
+       BL   @CVMSGT
+       JMP  CVP99
+CVP9   MOV  R0,R4
+       LI   R1,>0100
+       BL   @PABOP
+       MOV  R4,R0
+       BL   @CVERR
+CVP99  MOV  *R10+,R11
+       B    *R11
+CVPIO  BYTE 3
+       TEXT 'PIO'
+
+********************************************************************************
+* X: run an E/A 5 program (memory image: NAME, then NAME with the last
+* character + 1 while the flag says more). Each file is read whole into the
+* VDP (>1000, 33 sectors at most) by the subprogram >14, then copied to its
+* address. While loading nothing of the 32K is used (the program may fill
+* it): the registers, the scratchpad, the VDP, and our own DSR link.
+********************************************************************************
+CVRUN  DECT R10
+       MOV  R11,*R10
+       BL   @CVENT
+       CI   R6,5
+       JEQ  CVU1
+CVU0   LI   R1,CVTNEA                 * "Not an E/A 5 program."
+       BL   @CVMSGT
+       JMP  CVU99
+CVU1   CLR  @CVHEX                    * its first sectors: E/A 5? BASIC?
+       BL   @CVRAW
+       MOV  R0,R0
+       JEQ  CVU2
+       BL   @CVERR
+       JMP  CVU99
+CVU2   BL   @CVISB
+       MOV  R0,R0
+       JEQ  CVU3
+       LI   R1,CVTBAS                 * "A BASIC program: run it from BASIC."
+       BL   @CVMSGT
+       JMP  CVU99
+CVU3   MOV  @CVBASE,R0                * flag >0000 / >FFFF
+       JEQ  CVU4
+       INC  R0
+       JNE  CVU0
+CVU4   MOV  @CVBASE+2,R0              * length 7-8198
+       CI   R0,7
+       JL   CVU0
+       CI   R0,8198
+       JH   CVU0
+       LI   R0,22*40+1                * "Loading..."
+       LI   R1,CVTLD
+       BL   @PRZ
+       MOV  @CMVW,R1                  * the name -> VDP >0FC0, R6 its length
+       LI   R0,>0FC0
+       LI   R2,10
+       BL   @VMBW
+       MOV  @CMVW,R1
+       CLR  R6
+CVU5   CB   *R1+,@CVSP
+       JEQ  CVU6
+       INC  R6
+       CI   R6,10
+       JL   CVU5
+CVU6   MOVB @CMRDSK+1,R7              * R7 high = the disk
+       B    @CVEA5                    * (no way back from here but an error)
+CVU99  MOV  *R10+,R11
+       B    *R11
+
+* the loader: R6 = the name's length, R7 high = the disk; R13 = the start
+CVEA5  CLR  R13
+       JMP  CVEA1
+CVEAQ  B    @CVEAX
+CVEA1  LI   R14,>1400                 * >14: how many sectors
+       MOVB R7,@>834C
+       CLR  R0
+       MOVB R0,@>834D
+       LI   R0,>0FC0
+       MOV  R0,@>834E
+       LI   R0,>2000
+       MOVB R0,@>8350
+       LI   R0,>1000
+       MOV  R0,@>8320
+       CLR  @>8322
+       BL   @CVLINK
+       MOV  R15,R15
+       JEQ  CVEAQ
+       MOVB @>8350,R0
+       JNE  CVEAQ
+       MOV  @>8322,R5                 * the sectors, 33 at most
+       JEQ  CVEAQ
+       CI   R5,33
+       JH   CVEAQ
+       MOVB R7,@>834C                 * all of them
+       SWPB R5
+       MOVB R5,@>834D
+       LI   R0,>0FC0
+       MOV  R0,@>834E
+       LI   R0,>2000
+       MOVB R0,@>8350
+       LI   R0,>1000
+       MOV  R0,@>8320
+       CLR  @>8322
+       BL   @CVLINK
+       MOV  R15,R15
+       JEQ  CVEAQ
+       MOVB @>8350,R0
+       JNE  CVEAQ
+       LI   R0,>1000                  * the header: flag, length, address
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       MOVB @VDPRD,R3                 * R3 = the flag
+       SWPB R3
+       MOVB @VDPRD,R3
+       SWPB R3
+       MOVB @VDPRD,R4                 * R4 = the length
+       SWPB R4
+       MOVB @VDPRD,R4
+       SWPB R4
+       MOVB @VDPRD,R2                 * R2 = the address
+       SWPB R2
+       MOVB @VDPRD,R2
+       SWPB R2
+       MOV  R13,R13                   * the first file: the start
+       JNE  CVEA2
+       MOV  R2,R13
+CVEA2  AI   R4,-6                     * the rest, to its address
+       JLE  CVEA4
+CVEA3  MOVB @VDPRD,*R2+
+       DEC  R4
+       JNE  CVEA3
+CVEA4  MOV  R3,R3                     * more files?
+       JEQ  CVEA8
+       LI   R0,>0FBF                  * the last character + 1
+       A    R6,R0
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       MOVB @VDPRD,R1
+       AI   R1,>0100
+       ORI  R0,>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       MOVB R1,@VDPWD
+       JMP  CVEA1
+* graphics mode as the Editor/Assembler leaves it, the standard characters
+CVEA8  LI   R1,CVVDPR
+       LI   R0,>8000
+CVEA9  MOVB *R1+,R2
+       SWPB R0
+       MOVB R2,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       AI   R0,>0100
+       CI   R0,>8800
+       JL   CVEA9
+       LI   R0,>4000                  * the screen: spaces
+       BL   @CVVWA
+       LI   R1,>2000
+       LI   R2,768
+CVEAA  MOVB R1,@VDPWD
+       DEC  R2
+       JNE  CVEAA
+       LI   R0,>4380                  * the colours
+       BL   @CVVWA
+       LI   R1,>1700
+       LI   R2,32
+CVEAB  MOVB R1,@VDPWD
+       DEC  R2
+       JNE  CVEAB
+       LI   R0,>4900                  * the characters 32-95: rows 1-7
+       BL   @CVVWA
+       LI   R1,>06B4
+       MOVB R1,@GRMWA
+       SWPB R1
+       MOVB R1,@GRMWA
+       LI   R2,64
+CVEAC  CLR  R1
+       MOVB R1,@VDPWD
+       LI   R3,7
+CVEAD  MOVB @GRMRD,@VDPWD
+       DEC  R3
+       JNE  CVEAD
+       DEC  R2
+       JNE  CVEAC
+       LI   R0,>F000                  * KSCAN restores VDP R1 from >83D4
+       MOVB R0,@>83D4
+       B    *R13
+* a load failed: the screen is still the viewer's text mode; back to bank 4
+CVEAX  LI   R10,STACK                 * (the 32K may hold part of a program:
+       LI   R0,22*40+1                 * the commander starts again)
+       LI   R1,CVTLER
+       BL   @PRZ
+CVEAY  BL   @KEY
+       MOV  R0,R0
+       JEQ  CVEAY
+       B    @GOCMD
+CVVWA  SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       B    *R11
+CVVDPR BYTE >00,>E0,>00,>0E,>01,>06,>00,>F5
+
+* the subprogram R14 high (>14) of a disk DSR, without the 32K: R15 = 0 if
+* none answered (the registers of WS are not saved: the DSR does not use them)
+CVLINK LWPI GPLWS
+       CLR  @WS+30
+       LI   R0,1
+       MOV  R0,@>8354
+       LI   R12,>0F00
+CVK1   SBZ  0
+       AI   R12,>0100
+       CI   R12,>2000
+       JEQ  CVK9
+       MOV  R12,@>83D0
+       SBO  0
+       LI   R2,>4000
+       CB   *R2,@CVHAA
+       JNE  CVK1
+       AI   R2,10
+CVK2   MOV  *R2,R2
+       JEQ  CVK1
+       MOV  R2,@>83D2
+       MOV  R2,R1
+       INCT R1
+       MOV  *R1+,R9
+       CB   *R1+,@CVONE
+       JNE  CVK3
+       CB   *R1,@WS+28
+       JNE  CVK3
+       BL   *R9
+       JMP  CVK3
+       SBZ  0
+       SETO @WS+30
+       JMP  CVK9
+CVK3   SBO  0
+       MOV  @>83D2,R2
+       JMP  CVK2
+CVK9   LWPI WS
+       B    *R11
+CVHAA  BYTE >AA
+CVONE  BYTE 1
+
+********************************************************************************
+* AID: the help
+********************************************************************************
+CVHELP DECT R10
+       MOV  R11,*R10
+       BL   @CLS
+       LI   R3,CVHTXT                 * (address, text) pairs
+       BL   @DRAWL
+CVHL1  BL   @KEY
+       MOV  R0,R0
+       JEQ  CVHL1
+       MOV  *R10+,R11
+       B    *R11
+
+* the spacing of the keywords >80->FF: 0 none, 1 both sides, 2 before after
+* a letter or digit, 3 REM / !: the rest of the line as it is
+CVCLS  BYTE 0,1,1,3,1,1,1,1,1,1,1,1,1,1,1,1
+       BYTE 1,1,1,1,1,1,1,1,1,1,3,1,1,1,1,1
+       BYTE 1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0
+       BYTE 1,1,1,0,0,0,0,0,0,0,1,1,1,1,0,0
+       BYTE 0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2
+       BYTE 2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+       BYTE 2,2,0,0,0,0,0,0,2,2,2,2,1,1,1,1
+       BYTE 1,1,0,1,1,1,1,1,1,1,1,1,2,0,2,0
+* their texts, >80 first
+CVKEYS BYTE 0
+       TEXT 'ELSE'
+       BYTE 0
+       TEXT '::'
+       BYTE 0
+       TEXT '!'
+       BYTE 0
+       TEXT 'IF'
+       BYTE 0
+       TEXT 'GO'
+       BYTE 0
+       TEXT 'GOTO'
+       BYTE 0
+       TEXT 'GOSUB'
+       BYTE 0
+       TEXT 'RETURN'
+       BYTE 0
+       TEXT 'DEF'
+       BYTE 0
+       TEXT 'DIM'
+       BYTE 0
+       TEXT 'END'
+       BYTE 0
+       TEXT 'FOR'
+       BYTE 0
+       TEXT 'LET'
+       BYTE 0
+       TEXT 'BREAK'
+       BYTE 0
+       TEXT 'UNBREAK'
+       BYTE 0
+       TEXT 'TRACE'
+       BYTE 0
+       TEXT 'UNTRACE'
+       BYTE 0
+       TEXT 'INPUT'
+       BYTE 0
+       TEXT 'DATA'
+       BYTE 0
+       TEXT 'RESTORE'
+       BYTE 0
+       TEXT 'RANDOMIZE'
+       BYTE 0
+       TEXT 'NEXT'
+       BYTE 0
+       TEXT 'READ'
+       BYTE 0
+       TEXT 'STOP'
+       BYTE 0
+       TEXT 'DELETE'
+       BYTE 0
+       TEXT 'REM'
+       BYTE 0
+       TEXT 'ON'
+       BYTE 0
+       TEXT 'PRINT'
+       BYTE 0
+       TEXT 'CALL'
+       BYTE 0
+       TEXT 'OPTION'
+       BYTE 0
+       TEXT 'OPEN'
+       BYTE 0
+       TEXT 'CLOSE'
+       BYTE 0
+       TEXT 'SUB'
+       BYTE 0
+       TEXT 'DISPLAY'
+       BYTE 0
+       TEXT 'IMAGE'
+       BYTE 0
+       TEXT 'ACCEPT'
+       BYTE 0
+       TEXT 'ERROR'
+       BYTE 0
+       TEXT 'WARNING'
+       BYTE 0
+       TEXT 'SUBEXIT'
+       BYTE 0
+       TEXT 'SUBEND'
+       BYTE 0
+       TEXT 'RUN'
+       BYTE 0
+       TEXT 'LINPUT'
+       BYTE 0,0,0,0,0,0
+       TEXT 'THEN'
+       BYTE 0
+       TEXT 'TO'
+       BYTE 0
+       TEXT 'STEP'
+       BYTE 0
+       TEXT ','
+       BYTE 0
+       TEXT ';'
+       BYTE 0
+       TEXT ':'
+       BYTE 0
+       TEXT ')'
+       BYTE 0
+       TEXT '('
+       BYTE 0
+       TEXT '&'
+       BYTE 0,0
+       TEXT 'OR'
+       BYTE 0
+       TEXT 'AND'
+       BYTE 0
+       TEXT 'XOR'
+       BYTE 0
+       TEXT 'NOT'
+       BYTE 0
+       TEXT '='
+       BYTE 0
+       TEXT '<'
+       BYTE 0
+       TEXT '>'
+       BYTE 0
+       TEXT '+'
+       BYTE 0
+       TEXT '-'
+       BYTE 0
+       TEXT '*'
+       BYTE 0
+       TEXT '/'
+       BYTE 0
+       TEXT '^'
+       BYTE 0,0,0,0,0
+       TEXT 'EOF'
+       BYTE 0
+       TEXT 'ABS'
+       BYTE 0
+       TEXT 'ATN'
+       BYTE 0
+       TEXT 'COS'
+       BYTE 0
+       TEXT 'EXP'
+       BYTE 0
+       TEXT 'INT'
+       BYTE 0
+       TEXT 'LOG'
+       BYTE 0
+       TEXT 'SGN'
+       BYTE 0
+       TEXT 'SIN'
+       BYTE 0
+       TEXT 'SQR'
+       BYTE 0
+       TEXT 'TAN'
+       BYTE 0
+       TEXT 'LEN'
+       BYTE 0
+       TEXT 'CHR$'
+       BYTE 0
+       TEXT 'RND'
+       BYTE 0
+       TEXT 'SEG$'
+       BYTE 0
+       TEXT 'POS'
+       BYTE 0
+       TEXT 'VAL'
+       BYTE 0
+       TEXT 'STR$'
+       BYTE 0
+       TEXT 'ASC'
+       BYTE 0
+       TEXT 'PI'
+       BYTE 0
+       TEXT 'REC'
+       BYTE 0
+       TEXT 'MAX'
+       BYTE 0
+       TEXT 'MIN'
+       BYTE 0
+       TEXT 'RPT$'
+       BYTE 0,0,0,0,0,0,0
+       TEXT 'NUMERIC'
+       BYTE 0
+       TEXT 'DIGIT'
+       BYTE 0
+       TEXT 'UALPHA'
+       BYTE 0
+       TEXT 'SIZE'
+       BYTE 0
+       TEXT 'ALL'
+       BYTE 0
+       TEXT 'USING'
+       BYTE 0
+       TEXT 'BEEP'
+       BYTE 0
+       TEXT 'ERASE'
+       BYTE 0
+       TEXT 'AT'
+       BYTE 0
+       TEXT 'BASE'
+       BYTE 0,0
+       TEXT 'VARIABLE'
+       BYTE 0
+       TEXT 'RELATIVE'
+       BYTE 0
+       TEXT 'INTERNAL'
+       BYTE 0
+       TEXT 'SEQUENTIAL'
+       BYTE 0
+       TEXT 'OUTPUT'
+       BYTE 0
+       TEXT 'UPDATE'
+       BYTE 0
+       TEXT 'APPEND'
+       BYTE 0
+       TEXT 'FIXED'
+       BYTE 0
+       TEXT 'PERMANENT'
+       BYTE 0
+       TEXT 'TAB'
+       BYTE 0
+       TEXT '#'
+       BYTE 0
+       TEXT 'VALIDATE'
+       BYTE 0,0
+CVTSTR BYTE >C7
+CVTUNQ BYTE >C8
+CVTLNO BYTE >C9
+CVQUOT TEXT '"'
+CVSP   TEXT ' '
+CVDOT  TEXT '.'
+CVDASH TEXT '-'
+CVTILD TEXT '~'
+CVZERO TEXT '0'
+CVNINE TEXT '9'
+CVBIGA TEXT 'A'
+CVTSP2 TEXT '  '
+       BYTE 0
+CVTDSK TEXT ' DSK'
+       BYTE 0
+       EVEN

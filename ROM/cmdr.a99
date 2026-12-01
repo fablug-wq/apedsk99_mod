@@ -1,116 +1,2074 @@
 ********************************************************************************
-* APEDSK COMMANDER (bank 4): a two-panel file manager for APEDSK99, in the
-* spirit of Norton Commander. The plan of the commands: the project notes
-* (COMMANDER-comandi); this is the skeleton: the screen, the two panels and
-* the keys to move between them, back to the BBS list and quit.
+* APEDSK COMMANDER (bank 4): a two-panel manager for APEDSK99.
 *
-* Started from the TI menu (STARTC: the checks of START0 in bank 0, then here)
-* or with C from the BBS list. Text mode, 40 columns, the font of VINIT.
-* Labels start with CM (labels are global across the banks).
+* Left: the SD card. At the root its folders (SMAP), in a folder ".." and the
+* disk images in it (CDIR, LDIR; one level only, as the firmware has). ENTER or
+* SPACE on an image mounts it on DSK1-3 (MDSK). The image commands: protect
+* (PDSK / UDSK), rename (NDSK), delete (RDSK), FTP (FGET / FPUT), a new image
+* (FGET of BLANK from the FTP server, then NDSK), copy or move to another
+* folder (through the FTP server as TEMP, the original deleted last).
+* Right: the files of DSK1-3 (keys 1, 2, 3), from the disk DSR's catalog.
+* ENTER or SPACE mark a file [x]; copy and paste (subprograms >14 / >15),
+* delete, rename (>13), protect (>12), the disk's information and volume name
+* (>10). The viewer, printing, the help and running E/A 5 programs: bank 5
+* (cmdv.a99), called with FARX.
+*
+* Started from the TI menu (STARTC: the checks of START0 in bank 0, then here).
+* Text mode, 40 columns, the font of VINIT. Labels start with CM.
 ********************************************************************************
+* --- variables (CV = >2B00; bank 5 has its own from CV+400)
 CMPAN  EQU  CV+0                      * the active panel: 0 left, 1 right
+CMROOT EQU  CV+2                      * left: 1 the root (folders), 0 a folder
+CMLN   EQU  CV+4                      * left: entries
+CMLTOP EQU  CV+6
+CMLCUR EQU  CV+8
+CMRDSK EQU  CV+10                     * right: the disk, 1-3
+CMRN   EQU  CV+12                     * right: files
+CMRTOP EQU  CV+14
+CMRCUR EQU  CV+16
+CMRTOT EQU  CV+18                     * right: sectors, total and free
+CMRFRE EQU  CV+20
+CMRVAL EQU  CV+22                     * right: <> 0 the catalog is there
+CMFOLD EQU  CV+24                     * the folder (CDIR): its name, ending with 0 (10)
+CMVOL  EQU  CV+34                     * right: the volume name (10)
+CMNFLD EQU  CV+44                     * the root's folders
+CMCLN  EQU  CV+46                     * the clipboard: files, 0 empty
+CMCLD  EQU  CV+48                     * its disk
+CMCLM  EQU  CV+50                     * its image (as in CMMAPS, 16)
+CMMAPS EQU  CV+66                     * DSK1-3: "FOLDER/NAME", ending with 0 (3 x 16)
+CMMPR  EQU  CV+114                    * DSK1-3: 'p' protected (3 bytes, 1 free)
+CMMVOL EQU  CV+118                    * DSK1-3: the volume name (3 x 10)
+CMINB  EQU  CV+148                    * the line typed: length, characters, 0 (16)
+CMPATH EQU  CV+164                    * a "FOLDER/NAME" (20)
+CMROW  EQU  CV+184                    * the rows of an APEDSK99 list: its number
+CMHND  EQU  CV+186                    * and the routine for each one
+CMRB   EQU  CV+188                    * a row, the BASIC bias taken off (32)
+CMLINE EQU  CV+220                    * a message being made (41)
+CMLP   EQU  CV+262                    * its end
+CMNAME EQU  CV+264                    * a name ending with 0 (12)
+CMSRC  EQU  CV+276                    * copy / move image: the folder (10)
+CMDST  EQU  CV+286                    * and the folder to (10)
+CMDD   EQU  CV+296                    * the disk of the image
+CMMV   EQU  CV+298                    * 1 move, 0 copy
+CMFT   EQU  CV+300                    * the search of a folder: TEMP found
+CMFN   EQU  CV+302                    * the name found (2: protected)
+CMSRN  EQU  CV+304                    * the name searched (10)
+CMSVOL EQU  CV+314                    * the volume name kept (10)
+CMI    EQU  CV+324                    * counters
+CMJ    EQU  CV+326
+CMK    EQU  CV+328
+CMNEED EQU  CV+330
+CMINF  EQU  CV+332                    * a file's information (>14): 8 bytes
+CMSEC  EQU  CV+340
+CMTOT  EQU  CV+342
+CMFAVN EQU  CV+344                    * favourites
+CMFCUR EQU  CV+346
+CMVW   EQU  CV+348                    * to bank 5: the CAT entry (its address)
+CMCHR  EQU  CV+350                    * one character, ending with 0 (2)
+CMLK   EQU  CV+352                    * the last key of a question
+CMNV   EQU  CV+354                    * a number to write
+CMNS   EQU  CV+356
+CMSTP  EQU  CV+358                    * copy / move image: the step
+CMONE  EQU  CV+360                    * the right panel's commands: 1 the cursor's file
+CMSEL  EQU  CV+362                    * the files they act on
+CMNAM2 EQU  CV+364                    * a second name ending with 0 (12)
+CMMSGV EQU  CV+376                    * bank 5: a message to show (0 none)
+CMBANK EQU  CV+378                    * the bank of the commands running (6, 7)
+CMNUMB EQU  CV+380                    * a number's digits (6)
+CMSVC  EQU  CV+386                    * the left cursor and top kept
+CMSVT  EQU  CV+388
+CMPADR EQU  CV+390                    * a VDP address kept
+CMERRV EQU  CV+392                    * an error kept
+
+* --- the lists, in the 32K (the terminal's areas: it is not running)
+CMENT  EQU  >A000                     * left: 24 bytes each, CMLMAX
+CMLMAX EQU  96
+CE.KND EQU  10                        * 0 image, 1 folder, 2 ".."
+CE.PRT EQU  11
+CE.SID EQU  12
+CE.DEN EQU  13
+CE.VOL  EQU  14
+CMFLDS EQU  >A900                     * the root's folders: 10 bytes, 48
+CMCAT  EQU  >AB00                     * right: 16 bytes each, 127
+C.TYPE EQU  10                        * 1 D/F, 2 D/V, 3 I/F, 4 I/V, 5 PRG; +>80 protected
+C.RLEN EQU  11
+C.SIZE EQU  12
+C.MARK EQU  14
+CMCLIP EQU  >B300                     * the clipboard: name (10), size, skip; 16 each
+CMFAVS EQU  >BB00                     * favourites: "FOLDER/NAME" (18), disk; 20 each
+CMFVMX EQU  12
+
+* --- the screen
+CMLR0  EQU  3                         * the first row of the panels' entries
+CMLROW EQU  16                        * their rows
+CMINFR EQU  20                        * the information / message row
+CMVBUF EQU  >2000                     * VDP: the sectors being copied (16)
+
+********************************************************************************
+* start
+********************************************************************************
+CMGO   MOV  *R11+,R12                 * the routines at the start of banks 4,
+       MOV  *R11,R13                  * 6 and 7, the same bytes at the same
+       MOV  R12,@CMBANK               * address: BL @..GO / DATA bank, routine
+       CLR  *R12                      * jumps to a routine of a bank;
+       B    *R13
+CMFH   MOV  *R11+,R13                 * BL @..FH / DATA routine: calls a
+       DECT R10                       * routine of bank 4 from bank 6 or 7
+       MOV  R11,*R10
+       DECT R10
+       MOV  @CMBANK,*R10
+       CLR  @>6008
+       BL   *R13
+       MOV  *R10+,R12
+       MOV  *R10+,R11
+       CLR  *R12
+       B    *R11
 
 CSTART LI   R10,STACK
        CLR  @CMPAN
-CMRDRW BL   @CLS
+       CLR  @CMCLN
+       CLR  @CMFAVN
+       CLR  @CMMSGV
+       LI   R0,1
+       MOV  R0,@CMRDSK
+       BL   @CMSMAP                   * what is mounted, the root's folders
+       BL   @CMFLD                    * the folder APEDSK99 is in now
+       BL   @CMRLD                    * DSK1
+       LI   R0,>600E                  * DSK1.APEFAV, if it is there (bank 7)
+       MOV  R0,@CMBANK
+       BL   @FARX
+       DATA >600E,CMFVLD,>6008
+CMRDRW LI   R10,STACK
+       BL   @CLS
        LI   R3,CMSCR
        BL   @DRAWL
-       BL   @CMFRMS
-CMLOOP BL   @KEY
+       BL   @CMDALL
+       MOV  @CMMSGV,R1                * a message from bank 5
+       JEQ  CMLOOP
+       CLR  @CMMSGV
+       BL   @CMMSG
+CMLOOP LI   R10,STACK
+       BL   @KEY
        MOV  R0,R0
        JEQ  CMLOOP
-       LI   R1,CMKEYS
-CML1   MOV  *R1+,R2
-       JEQ  CMLOOP
-       MOV  *R1+,R3
-       C    R0,R2
-       JNE  CML1
-       B    *R3
-CMKEYS DATA K.LEFT,CMLEFT,K.RGHT,CMRGHT,K.BACK,GOBOOK,K.QUIT,GOQUIT,0
-
-* FCTN-S / FCTN-D: the active panel (double frame)
-CMLEFT CLR  @CMPAN
-       JMP  CMSW
-CMRGHT LI   R0,1
-       MOV  R0,@CMPAN
-CMSW   BL   @CMFRMS
+       BL   @CMUPC
+       LI   R1,CMKEYS                 * keys of both panels
+       BL   @CMKEY
+       LI   R1,CMKEYL                 * of the left one
+       MOV  @CMPAN,R2
+       JEQ  CML2
+       LI   R1,CMKEYR                 * of the right one
+CML2   BL   @CMKEY
        JMP  CMLOOP
 
-* both frames
-CMFRMS DECT R10
+* R1 = list of (key, routine), 0 at the end: jumps to the routine of R0, if
+* any (the routines end at CMLOOP or CMRDRW)
+CMKEY  MOV  *R1+,R2
+       JEQ  CMK9
+       MOV  *R1+,R3
+       C    R0,R2
+       JNE  CMKEY
+       B    *R3
+CMK9   B    *R11
+
+CMKEYS DATA K.LEFT,CMGOL,K.RGHT,CMGOR,K.UP,CMUP,K.DOWN,CMDOWN
+       DATA '1',CMD1,'2',CMD2,'3',CMD3,K.QUIT,GOQUIT,K.AID,CMHELP,'F',ZFAV,0
+CMKEYL DATA K.ENTR,CMLSEL,' ',CMLSEL,'D',ZIDEL,'R',ZIREN,'P',ZIPRO
+       DATA 'U',ZIPUT,'G',ZIGET,'N',ZINEW,'M',ZIMOV,'C',ZICPY,0
+CMKEYR DATA K.ENTR,CMMARK,' ',CMMARK,'A',CMALL,'C',ZCOPY,'V',ZPAST
+       DATA 'D',ZFDEL,'R',ZFREN,'P',ZFPRO,'T',CMVIEW,'L',CMPRNT
+       DATA 'I',ZINFO,'X',CMRUN,0
+
+* lower case -> upper case (R0)
+CMUPC  CI   R0,'a'
+       JL   CMU9
+       CI   R0,'z'
+       JH   CMU9
+       AI   R0,-32
+CMU9   B    *R11
+
+********************************************************************************
+* moving
+********************************************************************************
+CMGOL  CLR  @CMPAN
+       JMP  CMGOP
+CMGOR  LI   R0,1
+       MOV  R0,@CMPAN
+CMGOP  BL   @CMDALL
+       B    @CMLOOP
+CMD1   LI   R0,1
+       JMP  CMDN
+CMD2   LI   R0,2
+       JMP  CMDN
+CMD3   LI   R0,3
+CMDN   MOV  R0,@CMRDSK
+       LI   R0,1
+       MOV  R0,@CMPAN
+       BL   @CMRLD
+       JMP  CMGOP
+
+* FCTN-E / FCTN-X: the cursor of the active panel; the list scrolls
+CMUP   BL   @CMCUR                    * R1 = the cursor's address, R2 = entries
+       MOV  *R1,R0
+       JEQ  CMUD9
+       DEC  *R1
+       JMP  CMUD8
+CMDOWN BL   @CMCUR
+       MOV  *R1,R0
+       INC  R0
+       C    R0,R2
+       JHE  CMUD9
+       INC  *R1
+CMUD8  BL   @CMSHOW
+       BL   @CMDPAN
+CMUD9  B    @CMLOOP
+* R1 = the address of the cursor, R2 = the entries, R3 = the top's address
+CMCUR  LI   R1,CMLCUR
+       MOV  @CMLN,R2
+       LI   R3,CMLTOP
+       MOV  @CMPAN,R0
+       JEQ  CMC9
+       LI   R1,CMRCUR
+       MOV  @CMRN,R2
+       LI   R3,CMRTOP
+CMC9   B    *R11
+* the cursor (R1) in sight: the top (R3) moves
+CMSHOW MOV  *R1,R0
+       C    R0,*R3
+       JHE  CMSH5
+       MOV  R0,*R3
+CMSH5  MOV  *R3,R4
+       AI   R4,CMLROW
+       C    R0,R4
+       JL   CMSH9
+       AI   R0,-CMLROW+1
+       MOV  R0,*R3
+CMSH9  B    *R11
+
+********************************************************************************
+* drawing
+********************************************************************************
+CMDALL DECT R10
        MOV  R11,*R10
+       BL   @CMDMNT
        CLR  R4
        BL   @CMFRM
        LI   R4,1
        BL   @CMFRM
+       BL   @CMDLFT
+       BL   @CMDRGT
+       BL   @CMDINF
+       BL   @CMDKEY
+       MOV  *R10+,R11
+       B    *R11
+* the active panel only, and the information row
+CMDPAN DECT R10
+       MOV  R11,*R10
+       MOV  @CMPAN,R0
+       JNE  CMDP1
+       BL   @CMDLFT
+       JMP  CMDP2
+CMDP1  BL   @CMDRGT
+CMDP2  BL   @CMDINF
        MOV  *R10+,R11
        B    *R11
 
-* the frame of panel R4 (0 left, 1 right): rows 3-20, 20 columns, double if
-* it is the active one; its title in the top border (keeps R4)
+* row 1, in inverse: " 1:GAMES1     2:TOOLS      3:-"
+CMDMNT DECT R10
+       MOV  R11,*R10
+       BL   @CMLCLR
+       LI   R4,1
+CMDM1  LI   R1,CMSP
+       BL   @CMLSTR
+       MOV  R4,R0
+       BL   @CMLNUM
+       LI   R1,CMCOLN
+       BL   @CMLSTR
+       MOV  R4,R1                     * the name after the folder
+       DEC  R1
+       SLA  R1,4
+       AI   R1,CMMAPS
+       MOVB *R1,R0
+       JNE  CMDM2
+       LI   R1,CMDASH
+       JMP  CMDM4
+CMDM2  MOV  R1,R2
+CMDM3  MOVB *R2+,R0
+       JEQ  CMDM4
+       CB   R0,@CMSLS0
+       JNE  CMDM3
+       MOV  R2,R1
+CMDM4  BL   @CMLSTR
+CMDM5  MOV  @CMLP,R0                  * blocks of 13 columns
+       AI   R0,-CMLINE
+       MOV  R4,R1
+       MPY  @CM13,R1
+       C    R0,R2
+       JHE  CMDM6
+       LI   R1,CMSP
+       BL   @CMLSTR
+       JMP  CMDM5
+CMDM6  INC  R4
+       CI   R4,4
+       JL   CMDM1
+       LI   R0,40
+       LI   R1,CMLINE
+       LI   R2,40
+       BL   @CMPINV
+       MOV  *R10+,R11
+       B    *R11
+CM13   DATA 13
+
+* the frame of panel R4 (0 left: columns 0-13; 1 right: 14-39), rows 2-19,
+* double if it is the active one; its title and its foot (keeps R4)
 CMFRM  DECT R10
        MOV  R11,*R10
        LI   R5,CMSGL
        C    R4,@CMPAN
        JNE  CMF1
        LI   R5,CMDBL
-CMF1   CLR  R6                        * R6 = the first column
+CMF1   CLR  R6                        * R6 = the first column, R7 = the width - 2
+       LI   R7,12
        MOV  R4,R4
        JEQ  CMF2
-       LI   R6,20
-CMF2   LI   R0,3*40                   * top: corner, line, corner
+       LI   R6,14
+       LI   R7,24
+CMF2   LI   R0,2*40
        A    R6,R0
        MOVB *R5,R1
        BL   @VSBW
        INC  R0
        MOVB @4(R5),R1
-       LI   R2,18
+       MOV  R7,R2
        BL   @VFILL
-       LI   R0,3*40+19
-       A    R6,R0
+       A    R7,R0
        MOVB @1(R5),R1
        BL   @VSBW
-       LI   R7,16                     * the sides, rows 4-19
-       LI   R0,4*40
+       LI   R3,16
+       LI   R0,3*40
        A    R6,R0
 CMF3   MOVB @5(R5),R1
        BL   @VSBW
-       AI   R0,19
+       A    R7,R0
+       INC  R0
        BL   @VSBW
-       AI   R0,21
-       DEC  R7
+       AI   R0,39
+       S    R7,R0
+       DEC  R3
        JNE  CMF3
-       LI   R0,20*40                  * bottom
+       LI   R0,19*40
        A    R6,R0
        MOVB @2(R5),R1
        BL   @VSBW
        INC  R0
        MOVB @4(R5),R1
-       LI   R2,18
+       MOV  R7,R2
        BL   @VFILL
-       LI   R0,20*40+19
-       A    R6,R0
+       A    R7,R0
        MOVB @3(R5),R1
        BL   @VSBW
-       LI   R0,3*40+2                 * the title
-       A    R6,R0
-       LI   R1,CMTL
+       BL   @CMLCLR                   * the title
        MOV  R4,R4
-       JEQ  CMF4
-       LI   R1,CMTR
-CMF4   BL   @PRZ
+       JNE  CMF5
+       LI   R1,CMTSD                  * left: "SD /" or "FOLDER/"
+       MOV  @CMROOT,R0
+       JNE  CMF4
+       LI   R1,CMFOLD
+       BL   @CMLSTR
+       LI   R1,CMSLS0
+CMF4   BL   @CMLSTR
+       JMP  CMF6
+CMF5   LI   R1,CMTDSK                 * right: "DSKn VOLUME"
+       BL   @CMLSTR
+       MOV  @CMRDSK,R0
+       BL   @CMLNUM
+       MOV  @CMRVAL,R0
+       JEQ  CMF6
+       LI   R1,CMSP
+       BL   @CMLSTR
+       LI   R1,CMVOL
+       LI   R2,10
+       BL   @CMLNAM
+CMF6   LI   R0,2*40+1
+       A    R6,R0
+       BL   @CMLOUT
+       BL   @CMLCLR                   * the foot
+       MOV  R4,R4
+       JNE  CMF8
+       MOV  @CMLN,R0                  * left: n folders / n images
+       LI   R5,CMTFLD
+       MOV  @CMROOT,R2
+       JNE  CMF7
+       DEC  R0                        * not ".."
+       LI   R5,CMTIMG
+CMF7   BL   @CMLNUM
+       MOV  R5,R1
+       BL   @CMLSTR
+       JMP  CMF9
+CMF8   MOV  @CMRVAL,R0                * right: free sectors, P protected
+       JEQ  CMF9
+       MOV  @CMRFRE,R0
+       BL   @CMLNUM
+       LI   R1,CMTFRE
+       BL   @CMLSTR
+       MOV  @CMRDSK,R1
+       MOVB @CMMPR-1(R1),R0
+       CB   R0,@CMLP_
+       JNE  CMF9
+       LI   R1,CMTPRO
+       BL   @CMLSTR
+CMF9   LI   R0,19*40+1
+       A    R6,R0
+       BL   @CMLOUT
        MOV  *R10+,R11
        B    *R11
+* the message being made, with a space each side, at R0 (VDP)
+CMLOUT MOV  R11,R9
+       MOV  @CMLP,R1
+       CI   R1,CMLINE
+       JEQ  CMLO9
+       LI   R1,>2000
+       BL   @VSBW
+       INC  R0
+       LI   R1,CMLINE
+       BL   @PRZ
+       LI   R1,>2000
+       MOVB R1,@VDPWD
+CMLO9  B    *R9
+
+* the left panel's entries
+CMDLFT DECT R10
+       MOV  R11,*R10
+       CLR  R4                        * the row
+CMDL1  MOV  @CMLTOP,R5
+       A    R4,R5                     * the entry
+       BL   @CMLCLR
+       C    R5,@CMLN
+       JHE  CMDL5
+       LI   R1,CMSP
+       BL   @CMLSTR
+       MOV  R5,R6
+       MPY  @CM24,R6                  * R7 = its offset
+       AI   R7,CMENT
+       MOV  R7,R1
+       LI   R2,10
+       BL   @CMLNAM
+       MOVB @CE.KND(R7),R0
+       JEQ  CMDL3
+       CB   R0,@CMB1
+       JNE  CMDL5
+       LI   R1,CMSLS0                 * a folder: "/"
+       BL   @CMLSTR
+       JMP  CMDL5
+CMDL3  BL   @CMPAD9                   * an image: the disk it is mounted on
+       MOV  R7,R1
+       BL   @CMMNTD
+       MOV  R0,R0
+       JEQ  CMDL5
+       BL   @CMLNUM
+CMDL5  MOV  R4,R0                     * row 3 + R4, columns 1-12
+       AI   R0,CMLR0
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       INC  R0
+       LI   R1,CMLINE
+       LI   R2,12
+       MOV  @CMPAN,R3                 * the cursor in inverse
+       JNE  CMDL6
+       C    R5,@CMLCUR
+       JNE  CMDL6
+       BL   @CMPINV
+       JMP  CMDL7
+CMDL6  BL   @CMPPAD
+CMDL7  INC  R4
+       CI   R4,CMLROW
+       JL   CMDL1
+       MOV  *R10+,R11
+       B    *R11
+CM24   DATA 24
+CMB1   BYTE 1
+CMB2   BYTE 2
+CMLP_  TEXT 'p'
+CMB80  BYTE >80
+* pad the message to 10 characters (its name column)
+CMPAD9 MOV  R11,R9
+CMPD1  MOV  @CMLP,R0
+       AI   R0,-CMLINE
+       CI   R0,10
+       JHE  CMPD9
+       LI   R1,CMSP
+       BL   @CMLSTR
+       JMP  CMPD1
+CMPD9  B    *R9
+* pad the message to R3 characters (R0-R2 lost)
+CMPADN MOV  R11,R9
+CMPN1  MOV  @CMLP,R0
+       AI   R0,-CMLINE
+       C    R0,R3
+       JHE  CMPN9
+       LI   R1,CMSP
+       BL   @CMLSTR
+       JMP  CMPN1
+CMPN9  B    *R9
+
+* the right panel's files: "[x] NAME       TYP  SSS P"
+CMDRGT DECT R10
+       MOV  R11,*R10
+       CLR  R4
+CMDR1  MOV  @CMRTOP,R5
+       A    R4,R5
+       BL   @CMLCLR
+       MOV  @CMRVAL,R0
+       JNE  CMDR2
+       MOV  R4,R4                     * no image: say so on the first row
+       JNE  CMDR5
+       LI   R1,CMNOIM
+       BL   @CMLSTR
+       JMP  CMDR5
+CMDR2  C    R5,@CMRN
+       JHE  CMDR5
+       MOV  R5,R7
+       SLA  R7,4
+       AI   R7,CMCAT
+       LI   R1,CMBOXN
+       MOVB @C.MARK(R7),R0
+       JEQ  CMDR3
+       LI   R1,CMBOXY
+CMDR3  BL   @CMLSTR
+       MOV  R7,R1
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R3,15                     * the type at 15
+       BL   @CMPADN
+       MOVB @C.TYPE(R7),R0
+       BL   @CMTYP                    * R1 = "PRG" ...
+       BL   @CMLSTR
+       MOV  @C.SIZE(R7),R0
+       BL   @CMLN4                    * "  37"
+       MOVB @C.TYPE(R7),R0
+       JGT  CMDR5
+       LI   R1,CMTPRO                 * " P"
+       BL   @CMLSTR
+CMDR5  MOV  R4,R0
+       AI   R0,CMLR0
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       AI   R0,15
+       LI   R1,CMLINE
+       LI   R2,24
+       MOV  @CMPAN,R3
+       JEQ  CMDR6
+       MOV  @CMRVAL,R3
+       JEQ  CMDR6
+       C    R5,@CMRN
+       JHE  CMDR6
+       C    R5,@CMRCUR
+       JNE  CMDR6
+       BL   @CMPINV
+       JMP  CMDR7
+CMDR6  BL   @CMPPAD
+CMDR7  INC  R4
+       CI   R4,CMLROW
+       JL   CMDR1
+       MOV  *R10+,R11
+       B    *R11
+
+* R0 high = the type -> R1 = its 3 letters
+CMTYP  SRL  R0,8
+       ANDI R0,7
+       CI   R0,5
+       JLE  CMT1
+       CLR  R0
+CMT1   SLA  R0,2
+       AI   R0,CMTYPS
+       MOV  R0,R1
+       B    *R11
+CMTYPS TEXT '???'
+       BYTE 0
+       TEXT 'D/F'
+       BYTE 0
+       TEXT 'D/V'
+       BYTE 0
+       TEXT 'I/F'
+       BYTE 0
+       TEXT 'I/V'
+       BYTE 0
+       TEXT 'PRG'
+       BYTE 0
+
+* the information row: the entry under the cursor
+CMDINF DECT R10
+       MOV  R11,*R10
+       BL   @CMLCLR
+       MOV  @CMPAN,R0
+       JNE  CMDI5
+       MOV  @CMLN,R0                  * left
+       JNE  CMDI0
+       B    @CMDI9
+CMDI0
+       MOV  @CMLCUR,R7
+       MPY  @CM24,R7
+       AI   R8,CMENT
+       MOV  R8,R7
+       MOVB @CE.KND(R7),R0
+       JEQ  CMDI2
+       MOV  R7,R1                     * a folder: "GIOCHI/  ENTER opens it"
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R1,CMSLS0
+       MOVB @CE.KND(R7),R0
+       CB   R0,@CMB2
+       JNE  CMDI1
+       LI   R1,CMSP                   * ".."
+CMDI1  BL   @CMLSTR
+       LI   R1,CMIOPN
+       BL   @CMLSTR
+       JMP  CMDI9
+CMDI2  MOV  R7,R1                     * an image: name, volume, format, P
+       LI   R2,10
+       BL   @CMLNAM
+       BL   @CMPAD9
+       MOV  R7,R1
+       AI   R1,CE.VOL
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R3,21
+       BL   @CMPADN
+       CLR  @CMCHR                    * "1S/SD"
+       MOVB @CE.SID(R7),@CMCHR
+       LI   R1,CMCHR
+       BL   @CMLSTR
+       LI   R1,CMTSD2
+       BL   @CMLSTR
+       MOVB @CE.DEN(R7),@CMCHR
+       LI   R1,CMCHR
+       BL   @CMLSTR
+       LI   R1,CMTDD
+       BL   @CMLSTR
+       MOVB @CE.PRT(R7),R0
+       CB   R0,@CMLP_
+       JNE  CMDI9
+       LI   R1,CMTPRO
+       BL   @CMLSTR
+       JMP  CMDI9
+CMDI5  MOV  @CMRVAL,R0                * right: name, type, record, sectors, P
+       JEQ  CMDI9
+       MOV  @CMRN,R0
+       JEQ  CMDI9
+       MOV  @CMRCUR,R7
+       SLA  R7,4
+       AI   R7,CMCAT
+       MOV  R7,R1
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R3,11
+       BL   @CMPADN
+       MOVB @C.TYPE(R7),R0
+       SRL  R0,8
+       ANDI R0,7
+       CI   R0,5
+       JLE  CMDI5B
+       CLR  R0
+CMDI5B SLA  R0,3
+       AI   R0,CMTYPL
+       MOV  R0,R1
+       BL   @CMLSTR
+       MOVB @C.TYPE(R7),R0
+       ANDI R0,>0700
+       CI   R0,>0500
+       JEQ  CMDI6
+       LI   R1,CMSP
+       BL   @CMLSTR
+       MOVB @C.RLEN(R7),R0
+       SRL  R0,8
+       BL   @CMLNUM
+CMDI6  MOV  @C.SIZE(R7),R0
+       BL   @CMLN4
+       LI   R1,CMTSEC
+       BL   @CMLSTR
+       MOVB @C.TYPE(R7),R0
+       JGT  CMDI9
+       LI   R1,CMTPRO
+       BL   @CMLSTR
+CMDI9  BL   @CMMSHW
+       MOV  *R10+,R11
+       B    *R11
+CMTYPL TEXT '       '
+       BYTE 0
+       TEXT 'DIS/FIX'
+       BYTE 0
+       TEXT 'DIS/VAR'
+       BYTE 0
+       TEXT 'INT/FIX'
+       BYTE 0
+       TEXT 'INT/VAR'
+       BYTE 0
+       TEXT 'PROGRAM'
+       BYTE 0
+
+* the two rows of keys: the left panel's or the right one's, the keys in inverse
+CMDKEY DECT R10
+       MOV  R11,*R10
+       LI   R6,CMKL1
+       MOV  @CMPAN,R0
+       JEQ  CMDK1
+       LI   R6,CMKR1
+CMDK1  LI   R0,22*40
+       LI   R1,>2000
+       LI   R2,80
+       BL   @VFILL
+       LI   R4,22*40+1
+CMDK2  MOV  *R6+,R1                   * (key, label) pairs, 0 at the row's end
+       JEQ  CMDK4
+       MOV  R4,R0
+       BL   @CMSTRL                   * R2 = the length
+       MOV  R2,R5
+       BL   @CMPINV
+       A    R5,R4
+       INC  R4
+       MOV  *R6+,R1
+       MOV  R4,R0
+       BL   @CMSTRL
+       MOV  R2,R5
+       BL   @PRZ
+       A    R5,R4
+       INC  R4
+       JMP  CMDK2
+CMDK4  CI   R4,23*40
+       JHE  CMDK9
+       LI   R4,23*40+1
+       JMP  CMDK2
+CMDK9  MOV  *R10+,R11
+       B    *R11
+* R1 = a string ending with 0 -> R2 = its length (keeps R0, R1)
+CMSTRL MOV  R1,R2
+CMSL1  CB   *R2+,@CMB0
+       JNE  CMSL1
+       S    R1,R2
+       DEC  R2
+       B    *R11
+CMB0   BYTE 0
+       EVEN
+
+********************************************************************************
+* screen helpers
+********************************************************************************
+* R0 = VDP address, R1 = string ending with 0, R2 = width: in inverse, padded
+CMPINV MOV  R11,R9
+       BL   @VWA
+       MOV  R2,R2
+       JEQ  CMPI9
+CMPI1  MOVB *R1+,R3
+       JEQ  CMPI3
+       SRL  R3,8
+       MOVB @CMINVM-32(R3),@VDPWD
+       DEC  R2
+       JNE  CMPI1
+       B    *R9
+CMPI3  MOVB @CMINVM,R3                * the space in inverse
+CMPI4  MOVB R3,@VDPWD
+       DEC  R2
+       JNE  CMPI4
+CMPI9  B    *R9
+* the same, not in inverse
+CMPPAD MOV  R11,R9
+       BL   @VWA
+       MOV  R2,R2
+       JEQ  CMPP9
+CMPP1  MOVB *R1+,R3
+       JEQ  CMPP3
+       MOVB R3,@VDPWD
+       DEC  R2
+       JNE  CMPP1
+       B    *R9
+CMPP3  LI   R3,>2000
+CMPP4  MOVB R3,@VDPWD
+       DEC  R2
+       JNE  CMPP4
+CMPP9  B    *R9
+
+* making a message in CMLINE
+CMLCLR LI   R0,CMLINE
+       MOV  R0,@CMLP
+       CLR  R1
+       MOVB R1,*R0
+       B    *R11
+* R1 = string ending with 0 -> after the message (at most 40)
+CMLSTR MOV  @CMLP,R2
+CMLS1  CI   R2,CMLINE+40
+       JHE  CMLS9
+       MOVB *R1+,*R2
+       JEQ  CMLS9
+       INC  R2
+       JMP  CMLS1
+CMLS9  CLR  R0
+       MOVB R0,*R2
+       MOV  R2,@CMLP
+       B    *R11
+* R1 = a name of R2 characters at most, ending with a space or 0
+CMLNAM MOV  R11,R9
+       MOV  @CMLP,R3
+CMLN1  MOVB *R1+,R0
+       JEQ  CMLN8
+       CB   R0,@CMSP
+       JEQ  CMLN8
+       CI   R3,CMLINE+40
+       JHE  CMLN8
+       MOVB R0,*R3+
+       DEC  R2
+       JNE  CMLN1
+CMLN8  CLR  R0
+       MOVB R0,*R3
+       MOV  R3,@CMLP
+       B    *R9
+* R0 = a number (0-65535) -> after the message, in decimal (R0-R3, R9 lost)
+CMLNUM MOV  R11,R9
+       MOV  R0,R1
+       LI   R3,CMNUMB+5
+       CLR  R2
+       MOVB R2,*R3
+CMLU1  CLR  R0
+       DIV  @CM10,R0                  * R0 quotient, R1 remainder
+       AI   R1,'0'
+       SWPB R1
+       DEC  R3
+       MOVB R1,*R3
+       MOV  R0,R1
+       JNE  CMLU1
+       MOV  R3,R1
+       BL   @CMLSTR
+       B    *R9
+CM10   DATA 10
+
+* R0 = a number -> right-justified in 4 characters
+CMLN4  DECT R10
+       MOV  R11,*R10
+       MOV  R0,@CMNV
+       LI   R1,3                      * spaces before: 4 - its digits
+       CI   R0,10
+       JL   CMN41
+       DEC  R1
+       CI   R0,100
+       JL   CMN41
+       DEC  R1
+       CI   R0,1000
+       JL   CMN41
+       DEC  R1
+CMN41  MOV  R1,@CMNS
+CMN43  MOV  @CMNS,R0
+       JEQ  CMN42
+       LI   R1,CMSP
+       BL   @CMLSTR
+       DEC  @CMNS
+       JMP  CMN43
+CMN42  MOV  @CMNV,R0
+       BL   @CMLNUM
+       MOV  *R10+,R11
+       B    *R11
+
+* the message on the information row (stays until the next draw of it)
+CMMSHW DECT R10
+       MOV  R11,*R10
+       LI   R0,CMINFR*40
+       LI   R1,>2000
+       BL   @VSBW
+       INC  R0
+       LI   R1,CMLINE
+       LI   R2,39
+       BL   @CMPPAD
+       MOV  *R10+,R11
+       B    *R11
+* R1 = a message: show it, the panels stay
+CMMSG  DECT R10
+       MOV  R11,*R10
+       MOV  R1,R4
+       BL   @CMLCLR
+       MOV  R4,R1
+       BL   @CMLSTR
+       BL   @CMMSHW
+       MOV  *R10+,R11
+       B    *R11
+* the message made in CMLINE as a question, in inverse -> R0 = 1 if Y; the key: CMLK
+CMASK  DECT R10
+       MOV  R11,*R10
+       LI   R0,CMINFR*40
+       LI   R1,CMLINE
+       LI   R2,40
+       BL   @CMPINV
+       BL   @CMWKEY
+       MOV  R0,@CMLK
+       CLR  R1
+       CI   R0,'Y'
+       JNE  CMA1
+       INC  R1
+CMA1   MOV  R1,R0
+       MOV  *R10+,R11
+       B    *R11
+* a key, upper case -> R0 (R1, R8 lost)
+CMWKEY MOV  R11,R8
+CMWK1  BL   @KEY
+       MOV  R0,R0
+       JEQ  CMWK1
+       MOV  R8,R11
+       B    @CMUPC
+* the message made as a question, the answer a disk: R0 = 1-3, 0 other keys
+CMADSK DECT R10
+       MOV  R11,*R10
+       BL   @CMASK
+       MOV  @CMLK,R0
+       AI   R0,-'0'
+       CI   R0,1
+       JL   CMAD1
+       CI   R0,3
+       JLE  CMAD9
+CMAD1  CLR  R0
+CMAD9  MOV  *R10+,R11
+       B    *R11
+
+* a line typed on the information row: the prompt made in CMLINE, R2 = the
+* most characters -> CMINB (length, characters, 0); R0 = 0 done, 1 FCTN-9
+CMINP  DECT R10
+       MOV  R11,*R10
+       MOV  R2,@CMI
+       CLR  @CMINB
+       BL   @CMSTRL0                  * R5 = the prompt's length
+CMIN1  LI   R0,CMINFR*40              * the prompt in inverse, then the line
+       LI   R1,CMLINE
+       MOV  R5,R2
+       BL   @CMPINV
+       MOVB @CMINB,R1                 * a 0 after the characters
+       SRL  R1,8
+       CLR  R2
+       MOVB R2,@CMINB+1(R1)
+       LI   R0,CMINFR*40
+       A    R5,R0
+       LI   R1,CMINB+1
+       LI   R2,40
+       S    R5,R2
+       BL   @CMPPAD
+       LI   R0,CMINFR*40              * the cursor: an inverse space
+       A    R5,R0
+       MOVB @CMINB,R1
+       SRL  R1,8
+       A    R1,R0
+       MOVB @CMINVM,R1
+       BL   @VSBW
+       BL   @CMWKEY
+       CI   R0,K.ENTR
+       JEQ  CMIN8
+       CI   R0,K.BACK
+       JEQ  CMIN7
+       CI   R0,K.LEFT
+       JEQ  CMIN5
+       CI   R0,K.DEL
+       JEQ  CMIN5
+       CI   R0,'_'                    * the characters of a name
+       JEQ  CMIN3
+       CI   R0,'-'
+       JEQ  CMIN3
+       CI   R0,'0'
+       JL   CMIN1
+       CI   R0,'9'
+       JLE  CMIN3
+       CI   R0,'A'
+       JL   CMIN1
+       CI   R0,'Z'
+       JH   CMIN1
+CMIN3  MOVB @CMINB,R1
+       SRL  R1,8
+       C    R1,@CMI
+       JHE  CMIN1
+       SWPB R0
+       MOVB R0,@CMINB+1(R1)
+       AB   @CMB1,@CMINB
+       JMP  CMIN1
+CMIN5  MOVB @CMINB,R1
+       JEQ  CMIN1
+       SB   @CMB1,@CMINB
+       JMP  CMIN1
+CMIN7  LI   R0,1
+       JMP  CMIN9
+CMIN8  CLR  R0
+       MOVB @CMINB,R1
+       JEQ  CMIN7                     * nothing typed: as FCTN-9
+       SRL  R1,8                      * the 0 at the end
+       MOVB R0,@CMINB+1(R1)
+CMIN9  MOV  *R10+,R11
+       B    *R11
+* the length of CMLINE -> R5
+CMSTRL0 MOV  @CMLP,R5
+       AI   R5,-CMLINE
+       B    *R11
+
+* R1 = a name (10, spaces) -> CMNAME, ending with 0 (R0-R2 lost; R1 after)
+CMTRIM LI   R2,CMNAME
+       LI   R0,10
+CMTR1  CB   *R1,@CMSP
+       JEQ  CMTR2
+       MOVB *R1+,*R2+
+       DEC  R0
+       JNE  CMTR1
+CMTR2  CLR  R0
+       MOVB R0,*R2
+       B    *R11
+* the typed name (CMINB) -> CMNAME
+CMTYPED LI   R1,CMINB+1
+       LI   R2,CMNAME
+CMTY1  MOVB *R1+,*R2+
+       JNE  CMTY1
+       B    *R11
+* CMNAME is TEMP or BLANK (reserved) -> R0 <> 0
+CMRESV MOV  R11,R9
+       LI   R1,CMTEMP
+       BL   @CMSEQ
+       MOV  R0,R0
+       JNE  CMRV9
+       LI   R1,CMBLNK
+       BL   @CMSEQ
+CMRV9  B    *R9
+* strings CMNAME and R1 equal -> R0 = 1
+CMSEQ  LI   R2,CMNAME
+CMSQ1  CB   *R1+,*R2+
+       JNE  CMSQ8
+       MOVB @-1(R2),R0
+       JNE  CMSQ1
+       LI   R0,1
+       B    *R11
+CMSQ8  CLR  R0
+       B    *R11
+
+********************************************************************************
+* APEDSK99 commands
+********************************************************************************
+* R0 high = the command -> R0 = CALLST (>FF all good, >F0 end of a list)
+CMACMD LI   R1,>D000                  * the FD1771 at rest, or APEDSK99 skips it
+       MOVB R1,@WCOMND
+       MOVB R0,@ACOMND
+       MOVB @CALLST,R0
+       SRL  R0,8
+       B    *R11
+* a command with a name: R0 high = command, R2 = disk, R1 = name ending
+* with 0 (copied from CALLBF+2) -> R0 = CALLST
+CMNCMD MOV  R0,R3
+       SWPB R2
+       MOVB R2,@CALLBF
+       LI   R2,CALLBF+2
+CMNC1  MOVB *R1+,*R2+
+       JNE  CMNC1
+       MOV  R3,R0
+       B    @CMACMD
+* the same with the disk R2 and the name CMNAME
+CMNCMN LI   R1,CMNAME
+       JMP  CMNCMD
+
+* a list of rows (SMAP, LDIR): R0 high = the command, CMHND = the routine for
+* each row (in CMRB, CMROW its number) -> R0 = the last CALLST
+CMLIST DECT R10
+       MOV  R11,*R10
+       CLR  @CMROW
+       BL   @CMACMD
+CMLI1  MOVB @CALLST,R0
+       SRL  R0,8
+       CI   R0,>FF
+       JNE  CMLI9
+       LI   R1,CALLBF                 * the row, without the BASIC bias
+       LI   R2,CMRB
+       LI   R3,32
+CMLI2  MOVB *R1+,R0
+       CB   R0,@CMB80
+       JL   CMLI3
+       AI   R0,->6000
+CMLI3  MOVB R0,*R2+
+       DEC  R3
+       JNE  CMLI2
+       MOV  @CMHND,R1
+       BL   *R1
+       INC  @CMROW
+       INC  @RDINT                    * the next row
+       JMP  CMLI1
+CMLI9  MOV  *R10+,R11
+       B    *R11
+
+* R1 = in CMRB, R2 = characters -> R3 (10 bytes: the characters, spaces after)
+CMCPN  LI   R0,10
+CMCP1  MOVB *R1+,*R3+
+       DEC  R0
+       DEC  R2
+       JNE  CMCP1
+CMCP2  MOV  R0,R0
+       JEQ  CMCP9
+       MOVB @CMSP,*R3+
+       DEC  R0
+       JMP  CMCP2
+CMCP9  B    *R11
+
+* SMAP: DSK1-3 (CMMAPS, CMMPR, CMMVOL) and the root's folders (CMFLDS)
+CMSMAP DECT R10
+       MOV  R11,*R10
+       CLR  @CMNFLD
+       LI   R0,CMSMH
+       MOV  R0,@CMHND
+       LI   R0,>3000
+       BL   @CMLIST
+       MOV  *R10+,R11
+       B    *R11
+CMSMH  MOV  @CMROW,R5
+       CI   R5,8
+       JHE  CMSMF
+       CLR  R4                        * rows 0, 3, 6: the mapping
+       MOV  R5,R0
+CMSM1  MOV  R0,R0
+       JEQ  CMSM2
+       AI   R0,-3
+       JLT  CMSM9
+       INC  R4
+       JMP  CMSM1
+CMSM2  MOV  R4,R3                     * "FOLDER/NAME" from columns 3-16
+       SLA  R3,4
+       AI   R3,CMMAPS
+       LI   R1,CMRB+3
+       CB   *R1,@CMLT                 * "<no map>"
+       JEQ  CMSM4
+       LI   R2,14
+CMSM3  MOVB *R1+,R0
+       CB   R0,@CMSP
+       JEQ  CMSM4
+       MOVB R0,*R3+
+       DEC  R2
+       JNE  CMSM3
+CMSM4  CLR  R0
+       MOVB R0,*R3
+       MOVB @CMRB+30,@CMMPR(R4)       * 'p'
+       MOV  R4,R3                     * the volume, columns 18-27
+       MPY  @CM10,R3
+       AI   R4,CMMVOL
+       MOV  R4,R3
+       LI   R1,CMRB+18
+       LI   R2,10
+       B    @CMCPN
+CMSMF  MOV  R11,R7                    * the folders: 3 a row, at 1, 11, 21
+       LI   R6,CMRB+1
+CMSF1  MOVB *R6,R0
+       CB   R0,@CMSP
+       JEQ  CMSF2
+       MOV  @CMNFLD,R3
+       CI   R3,48
+       JHE  CMSF2
+       MPY  @CM10,R3
+       AI   R4,CMFLDS
+       MOV  R4,R3
+       MOV  R6,R1
+       LI   R2,8
+       BL   @CMCPN
+       INC  @CMNFLD
+CMSF2  AI   R6,10
+       CI   R6,CMRB+30
+       JL   CMSF1
+       B    *R7
+CMSM9  B    *R11
+CMLT   TEXT '<'
+       EVEN
+
+* LDIR of the folder APEDSK99 is in: the left list ("..", the images in
+* order), CMFOLD its name
+CMFLD  DECT R10
+       MOV  R11,*R10
+       CLR  @CMROOT
+       LI   R0,CMENT                  * ".." first
+       LI   R1,CMDOTS
+       LI   R2,24
+CMFL1  MOVB *R1+,*R0+
+       DEC  R2
+       JNE  CMFL1
+       LI   R0,1
+       MOV  R0,@CMLN
+       CLR  @CMLTOP
+       CLR  @CMLCUR
+       LI   R0,CMLDH
+       MOV  R0,@CMHND
+       LI   R0,>3100
+       BL   @CMLIST
+       LI   R4,2                      * after ".."
+       BL   @CMSORT
+       MOV  *R10+,R11
+       B    *R11
+CMLDH  MOV  @CMROW,R5
+       JNE  CMLD2
+       LI   R1,CMRB+1                 * row 0: the folder, "GIOCHI/:"
+       LI   R3,CMFOLD
+       LI   R2,8
+CMLD1  MOVB *R1+,R0
+       CB   R0,@CMSLS0
+       JEQ  CMLD1B
+       CB   R0,@CMCOLN
+       JEQ  CMLD1B
+       MOVB R0,*R3+
+       DEC  R2
+       JNE  CMLD1
+CMLD1B CLR  R0
+       MOVB R0,*R3
+       B    *R11
+CMLD2  CI   R5,3
+       JL   CMLD9
+       MOVB @CMRB+1,R0
+       CB   R0,@CMSP
+       JEQ  CMLD9
+       MOV  @CMLN,R3
+       CI   R3,CMLMAX
+       JHE  CMLD9
+       MOV  R11,R7
+       MPY  @CM24,R3
+       AI   R4,CMENT
+       MOV  R4,R6
+       MOV  R4,R3
+       LI   R1,CMRB+1                 * the name, 8
+       LI   R2,8
+       BL   @CMCPN
+       CLR  R0
+       MOVB R0,@CE.KND(R6)
+       MOVB @CMRB+31,@CE.PRT(R6)
+       MOVB @CMRB+22,@CE.SID(R6)
+       MOVB @CMRB+25,@CE.DEN(R6)
+       MOV  R6,R3
+       AI   R3,CE.VOL
+       LI   R1,CMRB+11
+       LI   R2,10
+       BL   @CMCPN
+       INC  @CMLN
+       MOV  R7,R11
+CMLD9  B    *R11
+CMDOTS TEXT '..        '
+       BYTE 2,' ',' ',' '
+       TEXT '          '
+
+* the left list from entry R4 - 1 in alphabetical order (insertion sort)
+CMSORT MOV  R11,R9
+       MOV  R4,@CMK                   * the first entry to place
+CMSO1  C    R4,@CMLN
+       JHE  CMSO9
+       MOV  R4,R5
+CMSO2  C    R5,@CMK
+       JLT  CMSO8
+       MOV  R5,R1                     * entries R5 - 1 and R5
+       MPY  @CM24,R1
+       AI   R2,CMENT
+       MOV  R2,R1
+       AI   R1,-24
+       LI   R3,10
+CMSO3  CB   *R1+,*R2+
+       JH   CMSO4                     * the one before is greater: swap
+       JL   CMSO8
+       DEC  R3
+       JNE  CMSO3
+       JMP  CMSO8
+CMSO4  MOV  R5,R1
+       MPY  @CM24,R1
+       AI   R2,CMENT
+       MOV  R2,R1
+       AI   R1,-24
+       LI   R3,12
+CMSO5  MOV  *R1,R0
+       MOV  *R2,*R1+
+       MOV  R0,*R2+
+       DEC  R3
+       JNE  CMSO5
+       DEC  R5
+       JMP  CMSO2
+CMSO8  INC  R4
+       JMP  CMSO1
+CMSO9  B    *R9
+
+* the root: the folders of SMAP in the left list
+CMRTL  DECT R10
+       MOV  R11,*R10
+       BL   @CMSMAP
+       LI   R0,1
+       MOV  R0,@CMROOT
+       CLR  @CMLTOP
+       CLR  @CMLCUR
+       MOV  @CMNFLD,R4
+       MOV  R4,@CMLN
+       JEQ  CMRT9
+       LI   R5,CMFLDS
+       LI   R6,CMENT
+CMRT1  MOV  R5,R1
+       MOV  R6,R2
+       LI   R0,10
+CMRT2  MOVB *R1+,*R2+
+       DEC  R0
+       JNE  CMRT2
+       MOVB @CMB1,*R2                 * a folder
+       AI   R5,10
+       AI   R6,24
+       DEC  R4
+       JNE  CMRT1
+       LI   R4,1
+       BL   @CMSORT
+CMRT9  MOV  *R10+,R11
+       B    *R11
+
+* R1 = an image's name (10, spaces) -> CMPATH "FOLDER/NAME" (0 at the end)
+CMMKP  LI   R2,CMPATH
+       LI   R3,CMFOLD
+CMMP1  MOVB *R3+,*R2+
+       JNE  CMMP1
+       DEC  R2
+       MOVB @CMSLS0,*R2+
+       LI   R3,10
+CMMP2  MOVB *R1+,R0
+       CB   R0,@CMSP
+       JEQ  CMMP3
+       MOVB R0,*R2+
+       DEC  R3
+       JNE  CMMP2
+CMMP3  CLR  R0
+       MOVB R0,*R2
+       B    *R11
+* R1 = an image's name -> R0 = the disk it is mounted on, 0 none (R0-R3, R8 lost)
+CMMNTD MOV  R11,R8
+       BL   @CMMKP
+* CMPATH -> R0 = the disk it is mounted on, 0 none
+CMMNTP LI   R1,CMMAPS
+       CLR  @CMI
+CMMD1  INC  @CMI
+       LI   R2,CMPATH
+       MOV  R1,R3
+CMMD2  MOVB *R2+,R0
+       CB   R0,*R3+
+       JNE  CMMD4
+       MOVB R0,R0
+       JNE  CMMD2
+CMMD2B MOV  @CMI,R0
+       B    *R8
+CMMD4  MOVB @-1(R3),R0                * SMAP gives 14 characters at most: a
+       JNE  CMMD3                     * longer path matches its first 14
+       MOV  R3,R0
+       S    R1,R0
+       CI   R0,15
+       JEQ  CMMD2B
+CMMD3  AI   R1,16
+       MOV  @CMI,R0
+       CI   R0,3
+       JL   CMMD1
+       CLR  R0
+       B    *R8
+CMMNTQ MOV  R11,R8                    * CMMNTP as a routine
+       JMP  CMMNTP
+
+* R0 = an APEDSK99 status -> its message, then the panels
+CMERR  BL   @CMERRM
+       JMP  CMMSGL
+* R0 = an APEDSK99 status -> R1 = its message
+CMERRM ANDI R0,>FF
+       CI   R0,7
+       JLE  CMER1
+       LI   R0,8
+CMER1  SLA  R0,1
+       MOV  R0,R1
+       MOV  @CMERRT(R1),R1
+       B    *R11
+* R1 = a message, then back to the keys
+CMMSGL BL   @CMMSG
+       B    @CMLOOP
+* the same after drawing all again
+CMMSGA MOV  R1,@CMMSGV
+       B    @CMRDRW
+
+* the entry under the left cursor -> R7 (its address); R0 = its kind
+CMLENT MOV  @CMLCUR,R7
+       MPY  @CM24,R7
+       AI   R8,CMENT
+       MOV  R8,R7
+       MOVB @CE.KND(R7),R0
+       SRL  R0,8
+       B    *R11
+
+********************************************************************************
+* the catalog of DSKn (right panel), from the disk DSR
+********************************************************************************
+CMRLD  DECT R10
+       MOV  R11,*R10
+       CLR  @CMRVAL
+       CLR  @CMRN
+       CLR  @CMRTOP
+       CLR  @CMRCUR
+       MOV  @CMRDSK,R1                * no image there: nothing to read
+       DEC  R1
+       SLA  R1,4
+       MOVB @CMMAPS(R1),R0
+       JEQ  CMRL9
+       BL   @CMPNM                    * "DSKn." in PNAME
+       LI   R1,>000D                  * OPEN INT/FIX relative input, 38
+       LI   R2,38
+       BL   @PABNEW
+       CLR  R1
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMRL9
+       SETO R6                        * the volume record first
+CMRL2  LI   R1,>0200                  * READ
+       BL   @PABOP
+       MOV  R0,R0
+       JNE  CMRL8
+       LI   R0,VBUF
+       LI   R1,RECBUF
+       LI   R2,38
+       BL   @VMBR
+       LI   R5,RECBUF
+       MOVB *R5+,R4                   * the name's length
+       SRL  R4,8
+       MOV  R6,R6
+       JEQ  CMRL4
+       LI   R3,CMVOL                  * the volume: name, 0, total, free
+       BL   @CMCATN
+       BL   @CMFLT                    * (0)
+       BL   @CMFLT
+       MOV  R0,@CMRTOT
+       BL   @CMFLT
+       MOV  R0,@CMRFRE
+       CLR  R6
+       SETO @CMRVAL
+       JMP  CMRL2
+CMRL4  MOV  R4,R4                     * no name: the end
+       JEQ  CMRL8
+       MOV  @CMRN,R3
+       CI   R3,127
+       JHE  CMRL8
+       SLA  R3,4
+       AI   R3,CMCAT
+       MOV  R3,R7
+       BL   @CMCATN
+       BL   @CMFLT                    * the type (< 0: protected)
+       MOV  R0,R1
+       JGT  CMRL5
+       NEG  R1
+       ORI  R1,>80
+CMRL5  SWPB R1
+       MOVB R1,@C.TYPE(R7)
+       BL   @CMFLT
+       MOV  R0,@C.SIZE(R7)
+       BL   @CMFLT
+       SWPB R0
+       MOVB R0,@C.RLEN(R7)
+       CLR  R0
+       MOVB R0,@C.MARK(R7)
+       INC  @CMRN
+       JMP  CMRL2
+CMRL8  LI   R1,>0100                  * CLOSE
+       BL   @PABOP
+CMRL9  MOV  *R10+,R11
+       B    *R11
+* R5 = the name in the record, R4 its length -> R3 (10, spaces after); R5 after
+CMCATN LI   R0,10
+CMCN1  MOV  R4,R4
+       JEQ  CMCN2
+       MOVB *R5+,*R3+
+       DEC  R4
+       DEC  R0
+       JNE  CMCN1
+CMCN2  MOV  R0,R0
+       JEQ  CMCN9
+       MOVB @CMSP,*R3+
+       DEC  R0
+       JMP  CMCN2
+CMCN9  B    *R11
+* R5 = a number of the record (>08, then the radix-100 float) -> R0, R5 after
+* (0-9999; R1-R4, R8 lost)
+CMFLT  INC  R5
+       MOV  R5,R1
+       AI   R5,8
+       MOVB *R1+,R2
+       SWPB R2
+       MOVB *R1+,R2
+       SWPB R2                        * R2 = the first word
+       CLR  R8
+       MOV  R2,R2
+       JEQ  CMFL8
+       JGT  CMFL3
+       SETO R8                        * negative: the first word negated
+       NEG  R2
+CMFL3  MOV  R2,R0                     * >40nn: nn; >41nn mm: nn * 100 + mm
+       SRL  R0,8
+       ANDI R2,>FF
+       CI   R0,>40
+       JEQ  CMFL5
+       MOV  R2,R3
+       MPY  @CM100,R3
+       MOVB *R1,R2
+       SRL  R2,8
+       A    R4,R2
+CMFL5  MOV  R2,R0
+       MOV  R8,R8
+       JEQ  CMFL9
+       NEG  R0
+CMFL9  B    *R11
+CMFL8  CLR  R0
+       B    *R11
+CM100  DATA 100
+
+* "DSKn." of the right panel in PNAME -> R1 after it
+CMPNM  LI   R1,PNAME
+       LI   R0,>0544
+       MOVB R0,*R1+
+       SWPB R0
+       MOVB R0,*R1+
+       LI   R0,'SK'
+       MOVB R0,*R1+
+       SWPB R0
+       MOVB R0,*R1+
+       MOV  @CMRDSK,R0
+       AI   R0,'0'
+       SWPB R0
+       MOVB R0,*R1+
+       MOVB @CMDOT,*R1+
+       B    *R11
+CMDOT  TEXT '.'
+       EVEN
+* PNAME = "DSKn." + the name of CAT entry R7 (spaces off)
+CMPNMF MOV  R11,R9
+       BL   @CMPNM
+       MOV  R7,R2
+       LI   R3,10
+CMPF1  MOVB *R2+,R0
+       CB   R0,@CMSP
+       JEQ  CMPF2
+       MOVB R0,*R1+
+       AB   @CMB1,@PNAME
+       DEC  R3
+       JNE  CMPF1
+CMPF2  B    *R9
+
+* the disk DSR's subprogram R1 (>1000 ... >1500) for the disk R2: >834C
+* the disk, >834D = R3 high, >834E = R4, >8350 = R5 -> R0 = its error
+CMSUB  DECT R10
+       MOV  R11,*R10
+       SWPB R2
+       MOVB R2,@>834C
+       MOVB R3,@>834D
+       MOV  R4,@>834E
+       MOV  R5,@>8350
+       BL   @SUBLNK
+       MOV  *R10+,R11
+       B    *R11
+* the 10 characters at R1 (CPU) -> VDP R0
+CMV10  MOV  R11,R9
+       LI   R2,10
+       BL   @VMBW
+       B    *R9
+
+********************************************************************************
+* left panel: ENTER / SPACE
+********************************************************************************
+CMLSEL MOV  @CMLN,R0
+       JEQ  CMLS99
+       BL   @CMLENT
+       CI   R0,2
+       JNE  CMLS2
+       BL   @CMRTL                    * "..": the root
+       B    @CMRDRW
+CMLS2  CI   R0,1
+       JNE  CMLS4
+       MOV  R7,R1                     * a folder: CDIR, LDIR
+       BL   @CMTRIM
+       LI   R0,>2400
+       CLR  R2
+       BL   @CMNCMN
+       CI   R0,>FF
+       JEQ  CMLS3
+       B    @CMERR
+CMLS3  BL   @CMFLD
+       B    @CMRDRW
+CMLS4  MOV  R7,R1                     * an image: mounted already?
+       BL   @CMMNTD
+       MOV  R0,R0
+       JEQ  CMLS5
+       MOV  R0,R5
+       BL   @CMLCLR
+       MOV  R7,R1
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R1,CMMONT                 * ": image already mounted on DSK"
+       BL   @CMLSTR
+       MOV  R5,R0
+       BL   @CMLNUM
+       BL   @CMMSHW
+CMLS99 B    @CMLOOP
+CMLS5  BL   @CMLCLR                   * "Mount NAME? 1,2,3 disk, other key NO"
+       LI   R1,CMQM1
+       BL   @CMLSTR
+       MOV  R7,R1
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R1,CMQM2
+       BL   @CMLSTR
+       BL   @CMADSK
+       MOV  R0,R0
+       JNE  CMLS6
+       BL   @CMDINF
+       B    @CMLOOP
+CMLS6  MOV  R0,R5
+       MOV  R7,R1
+       BL   @CMTRIM
+       LI   R0,>1000                  * MDSK
+       MOV  R5,R2
+       BL   @CMNCMN
+       CI   R0,>FF
+       JEQ  CMLS7
+       B    @CMERR
+CMLS7  MOV  R5,@CMRDSK
+* after a change of the images: SMAP, the right panel on CMRDSK, all drawn
+CMAFT  BL   @CMSMAP
+       BL   @CMRLD
+       B    @CMRDRW
+
+********************************************************************************
+* left panel: the image commands
+********************************************************************************
+* the folder again (LDIR), the cursor kept where it can be
+CMREFL DECT R10
+       MOV  R11,*R10
+       MOV  @CMLCUR,@CMSVC
+       MOV  @CMLTOP,@CMSVT
+       BL   @CMFLD
+       MOV  @CMSVC,R4
+       C    R4,@CMLN
+       JL   CMRF1
+       MOV  @CMLN,R4
+       DEC  R4
+CMRF1  MOV  R4,@CMLCUR
+       MOV  @CMSVT,@CMLTOP
+       LI   R1,CMLCUR
+       LI   R3,CMLTOP
+       BL   @CMSHOW
+       MOV  *R10+,R11
+       B    *R11
+
+* "NAME exists. Overwrite? Y/N" -> R0 = 1 Y
+CMQOVW DECT R10
+       MOV  R11,*R10
+       BL   @CMLCLR
+       LI   R1,CMNAME
+       BL   @CMLSTR
+       LI   R1,CMQEXI
+       BL   @CMLSTR
+       BL   @CMASK
+       MOV  *R10+,R11
+       B    *R11
+
+* in the folder of APEDSK99 now: TEMP -> the name (MDSK, NDSK, MDSK), its
+* volume name written back -> R0 = CALLST of the last
+CMBACK DECT R10
+       MOV  R11,*R10
+       LI   R0,>1000
+       MOV  @CMDD,R2
+       LI   R1,CMTEMP
+       BL   @CMNCMD
+       CI   R0,>FF
+       JNE  CMBK9
+       LI   R0,>1100
+       MOV  @CMDD,R2
+       LI   R1,CMSRN
+       BL   @CMNCMD
+       CI   R0,>FF
+       JNE  CMBK9
+       LI   R0,>1000
+       MOV  @CMDD,R2
+       LI   R1,CMSRN
+       BL   @CMNCMD
+       CI   R0,>FF
+       JNE  CMBK9
+       MOV  @CMDD,R2                  * sector 0: the volume name
+       BL   @CMVOLW
+       LI   R0,>FF
+CMBK9  MOV  *R10+,R11
+       B    *R11
+* CMSVOL -> the volume name of disk R2 (sector 0, subprogram >10)
+CMVOLW DECT R10
+       MOV  R11,*R10
+       MOV  R2,@CMI
+       LI   R1,>1000                  * read
+       LI   R3,>FF00
+       LI   R4,SECVDP
+       CLR  R5
+       BL   @CMSUB
+       MOV  R0,R0
+       JNE  CMVW9
+       LI   R0,SECVDP
+       LI   R1,CMSVOL
+       BL   @CMV10
+       LI   R1,>1000                  * write
+       MOV  @CMI,R2
+       CLR  R3
+       LI   R4,SECVDP
+       CLR  R5
+       BL   @CMSUB
+CMVW9  MOV  *R10+,R11
+       B    *R11
+* R1 = a folder name ending with 0 -> CDIR -> R0 = CALLST
+CMCDIR LI   R0,>2400
+       CLR  R2
+       B    @CMNCMD
+* the string R0 -> R1 (ending with 0)
+CMSCPY MOVB *R0+,*R1+
+       JNE  CMSCPY
+       B    *R11
+* LDIR rows of the folder to: TEMP (CMFT) and the name (CMFN: 1, 2 protected)
+CMSCH  MOV  @CMROW,R0
+       CI   R0,3
+       JL   CMSC9
+       LI   R1,CMTEMP
+       LI   R2,CMRB+1
+       MOV  R11,R7
+       BL   @CMSCMP
+       MOV  R7,R11
+       MOV  R0,R0
+       JEQ  CMSC2
+       SETO @CMFT
+CMSC2  LI   R1,CMSRN
+       LI   R2,CMRB+1
+       MOV  R11,R7
+       BL   @CMSCMP
+       MOV  R7,R11
+       MOV  R0,R0
+       JEQ  CMSC9
+       LI   R0,1
+       CB   @CMRB+31,@CMLP_
+       JNE  CMSC3
+       INC  R0
+CMSC3  MOV  R0,@CMFN
+CMSC9  B    *R11
+* the name R1 (ending with 0) = the 8 characters at R2 (spaces after)? R0 = 1
+CMSCMP LI   R3,8
+CMSP1  MOVB *R1+,R0
+       JEQ  CMSP5
+       CB   R0,*R2+
+       JNE  CMSP8
+       DEC  R3
+       JNE  CMSP1
+       JMP  CMSP6
+CMSP5  CB   *R2,@CMSP
+       JNE  CMSP8
+CMSP6  LI   R0,1
+       B    *R11
+CMSP8  CLR  R0
+       B    *R11
+
+* the box of the steps of copy / move image
+CMMVBX DECT R10
+       MOV  R11,*R10
+       LI   R0,7*40+4                 * rows 7-15, columns 4-35
+       LI   R1,CMMVTX
+       LI   R4,9
+CMMB1  MOV  R1,R5
+       LI   R2,32
+       BL   @CMPPAD
+       MOV  R5,R1
+CMMB2  MOVB *R1+,R2
+       JNE  CMMB2
+       AI   R0,40
+       DEC  R4
+       JNE  CMMB1
+       LI   R0,8*40+6                 * the name and the folder
+       BL   @CMLCLR
+       LI   R1,CMSRN
+       BL   @CMLSTR
+       LI   R1,CMARRW
+       BL   @CMLSTR
+       LI   R1,CMDST
+       BL   @CMLSTR
+       LI   R1,CMSLS0
+       BL   @CMLSTR
+       LI   R1,CMLINE
+       BL   @PRZ
+       MOV  *R10+,R11
+       B    *R11
+* step R0 (1-5) running: "..." after it
+CMSTEP MOV  R0,@CMSTP
+       MOV  R11,R9
+       AI   R0,9
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       AI   R0,30
+       LI   R1,CMDOTS3
+       BL   @PRZ
+       B    *R9
+* ... done: "ok"
+CMSOK  MOV  R11,R9
+       MOV  @CMSTP,R0
+       AI   R0,9
+       LI   R1,40
+       MPY  R0,R1
+       MOV  R2,R0
+       AI   R0,30
+       LI   R1,CMOK
+       BL   @PRZ
+       B    *R9
+
+* right panel: the files
+********************************************************************************
+* ENTER / SPACE: [x] on the cursor's file, the cursor down
+CMMARK MOV  @CMRVAL,R0
+       JEQ  CMMK9
+       MOV  @CMRN,R0
+       JEQ  CMMK9
+       MOV  @CMRCUR,R1
+       SLA  R1,4
+       MOVB @CMCAT+C.MARK(R1),R0
+       INV  R0
+       MOVB R0,@CMCAT+C.MARK(R1)
+       MOV  @CMRCUR,R0
+       INC  R0
+       C    R0,@CMRN
+       JHE  CMMK8
+       INC  @CMRCUR
+       LI   R1,CMRCUR
+       LI   R3,CMRTOP
+       BL   @CMSHOW
+CMMK8  BL   @CMDPAN
+CMMK9  B    @CMLOOP
+* A: all marked, or none if all are
+CMALL  MOV  @CMRN,R2
+       JEQ  CMMK9
+       LI   R1,CMCAT+C.MARK
+       SETO R0                        * none unmarked: clear them
+CMAL1  MOVB *R1,R3
+       JNE  CMAL2
+       CLR  R0
+CMAL2  AI   R1,16
+       DEC  R2
+       JNE  CMAL1
+       INV  R0
+       MOV  @CMRN,R2
+       LI   R1,CMCAT+C.MARK
+CMAL3  MOVB R0,*R1
+       AI   R1,16
+       DEC  R2
+       JNE  CMAL3
+       JMP  CMMK8
+
+* the files the commands act on: the marked ones, or the cursor's -> CMSEL
+* = their number (0: no catalog); CMONE = 1 the cursor's
+CMSELS MOV  @CMRVAL,R0
+       JEQ  CMSS8
+       MOV  @CMRN,R2
+       JEQ  CMSS8
+       CLR  R0
+       LI   R1,CMCAT+C.MARK
+CMSS1  MOVB *R1,R3
+       JEQ  CMSS2
+       INC  R0
+CMSS2  AI   R1,16
+       DEC  R2
+       JNE  CMSS1
+       CLR  @CMONE
+       MOV  R0,@CMSEL
+       JNE  CMSS9
+       LI   R0,1
+       MOV  R0,@CMONE
+       MOV  R0,@CMSEL
+       B    *R11
+CMSS8  CLR  @CMSEL
+CMSS9  B    *R11
+* the next file of the selection after the entry R7 (CMCAT - 16 to start) ->
+* R7; R0 = 0 none left
+CMSELN MOV  @CMONE,R0
+       JEQ  CMSN2
+       CI   R7,CMCAT                  * the cursor's, once
+       JHE  CMSN8
+       MOV  @CMRCUR,R7
+       SLA  R7,4
+       AI   R7,CMCAT
+       LI   R0,1
+       B    *R11
+CMSN2  AI   R7,16
+       MOV  @CMRN,R0
+       SLA  R0,4
+       AI   R0,CMCAT
+       C    R7,R0
+       JHE  CMSN8
+       MOVB @C.MARK(R7),R0
+       JEQ  CMSN2
+       LI   R0,1
+       B    *R11
+CMSN8  CLR  R0
+       B    *R11
+
+* the copy's box: "DSKa -> DSKb", the name, "n of m"
+CMCPBX DECT R10
+       MOV  R11,*R10
+       LI   R0,8*40+6
+       LI   R1,CMMVTB
+       LI   R4,6
+CMCB1  MOV  R1,R5
+       LI   R2,28
+       BL   @CMPPAD
+       MOV  R5,R1
+CMCB2  MOVB *R1+,R2
+       JNE  CMCB2
+       AI   R0,40
+       DEC  R4
+       JNE  CMCB1
+       BL   @CMLCLR
+       LI   R1,CMTDSK
+       BL   @CMLSTR
+       MOV  @CMCLD,R0
+       BL   @CMLNUM
+       LI   R1,CMARRW
+       BL   @CMLSTR
+       LI   R1,CMTDSK
+       BL   @CMLSTR
+       MOV  @CMRDSK,R0
+       BL   @CMLNUM
+       LI   R0,9*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @CMLCLR
+       MOV  R6,R1
+       LI   R2,10
+       BL   @CMLNAM
+       LI   R0,10*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       BL   @CMLCLR
+       LI   R1,CMTFIL
+       BL   @CMLSTR
+       MOV  @CMK,R0
+       BL   @CMLNUM
+       LI   R1,CMTOF
+       BL   @CMLSTR
+       MOV  @CMCLN,R0
+       BL   @CMLNUM
+       LI   R0,12*40+8
+       LI   R1,CMLINE
+       BL   @PRZ
+       MOV  *R10+,R11
+       B    *R11
+* the bar: CMSEC of CMTOT in 24 places, row 11
+CMBAR  MOV  R11,R9
+       MOV  @CMSEC,R1
+       MPY  @CM24B,R1                 * R1:R2 = sec * 24
+       DIV  @CMTOT,R1                 * R1 = the places done
+       LI   R0,11*40+8
+       LI   R2,24
+       BL   @VWA
+CMBR1  LI   R3,>DB00                  * full block, light shade
+       MOV  R1,R1
+       JGT  CMBR2
+       LI   R3,>B000
+CMBR2  MOVB R3,@VDPWD
+       DEC  R1
+       DEC  R2
+       JNE  CMBR1
+       B    *R9
+CM24B  DATA 24
+
+
+********************************************************************************
+* bank 5: the viewer, printing, running, the help
+********************************************************************************
+* the cursor's file -> CMVW; none: back to the keys
+CMVWF  MOV  @CMRVAL,R0
+       JEQ  CMVF8
+       MOV  @CMRN,R0
+       JEQ  CMVF8
+       MOV  @CMRCUR,R0
+       SLA  R0,4
+       AI   R0,CMCAT
+       MOV  R0,@CMVW
+       B    *R11
+CMVF8  B    @CMLOOP
+CMVIEW BL   @CMVWF
+       BL   @FARX
+       DATA >600A,CVVIEW,>6008
+       B    @CMRDRW
+CMPRNT BL   @CMVWF
+       BL   @FARX
+       DATA >600A,CVPRNT,>6008
+       B    @CMRDRW
+CMRUN  BL   @CMVWF
+       BL   @FARX
+       DATA >600A,CVRUN,>6008
+       B    @CMRDRW
+CMHELP BL   @FARX
+       DATA >600A,CVHELP,>6008
+       B    @CMRDRW
+
+********************************************************************************
+* bank 6: its routines from the keys
+ZICPY  BL   @CMGO
+       DATA >600C,CMICPY
+ZIDEL  BL   @CMGO
+       DATA >600C,CMIDEL
+ZIGET  BL   @CMGO
+       DATA >600C,CMIGET
+ZIMOV  BL   @CMGO
+       DATA >600C,CMIMOV
+ZINEW  BL   @CMGO
+       DATA >600C,CMINEW
+ZIPRO  BL   @CMGO
+       DATA >600C,CMIPRO
+ZIPUT  BL   @CMGO
+       DATA >600C,CMIPUT
+ZIREN  BL   @CMGO
+       DATA >600C,CMIREN
+
+* bank 7: its routines from the keys
+ZINFO  BL   @CMGO
+       DATA >600E,CMINFO
+ZCOPY  BL   @CMGO
+       DATA >600E,CMCOPY
+ZFAV   BL   @CMGO
+       DATA >600E,CMFAV
+ZFDEL  BL   @CMGO
+       DATA >600E,CMFDEL
+ZFPRO  BL   @CMGO
+       DATA >600E,CMFPRO
+ZFREN  BL   @CMGO
+       DATA >600E,CMFREN
+ZPAST  BL   @CMGO
+       DATA >600E,CMPAST
 
 * CP437 box drawing: top left, top right, bottom left, bottom right, -, |
 CMSGL  BYTE >DA,>BF,>C0,>D9,>C4,>B3
 CMDBL  BYTE >C9,>BB,>C8,>BC,>CD,>BA
-
-CMSCR  DATA 0*40,CMTITL,1*40,CMLINE,22*40+1,CMK1,23*40+1,CMK2,>FFFF
-CMLINE BYTE >C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4
+CMSCR  DATA 0*40,CMTITL,21*40,CMHLIN,>FFFF
+CMHLIN BYTE >C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4
        BYTE >C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,>C4,0
-CMTL   TEXT ' DSK1 '
+CMSP   TEXT ' '
        BYTE 0
-CMTR   TEXT ' SD '
+CMCOLN TEXT ':'
+       BYTE 0
+CMDASH TEXT '-'
+       BYTE 0
+CMSLS0 TEXT '/'
+CMSLSH BYTE 0
+CMTEMP TEXT 'TEMP'
+       BYTE 0
+CMBLNK TEXT 'BLANK'
+       BYTE 0
+CMBOXN TEXT '[ ] '
+       BYTE 0
+CMBOXY TEXT '[x] '
+       BYTE 0
+CMTSD  TEXT 'SD /'
+       BYTE 0
+CMTDSK TEXT 'DSK'
+       BYTE 0
+CMTPRO TEXT ' P'
+       BYTE 0
+CMTSD2 TEXT 'S/'
+       BYTE 0
+CMTDD  TEXT 'D'
+       BYTE 0
+CMQYN  TEXT '? Y/N'
+       BYTE 0
+CMARRW TEXT ' -> '
+       BYTE 0
+CMDOTS3 TEXT '...'
+       BYTE 0
+CMOK   TEXT ' ok'
        BYTE 0
        EVEN

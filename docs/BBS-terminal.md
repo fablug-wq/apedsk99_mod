@@ -57,7 +57,7 @@ Sources:
 - `ROM/term.a99` and `ROM/pet.a99`, bank 1: telnet, ANSI, PETSCII, the screen;
 - bank 2: `ROM/xmodem.a99`, `ROM/http.a99` and `ROM/special.a99`: XMODEM / YMODEM, the HTTP download; the PETSCII and Viewdata fonts and palettes, the Viewdata page;
 - bank 3: `ROM/bitmap6.a99`: 40 × 27 and 40 × 25 COL in bitmap mode (cells of 6 × 7), PRINT SCREEN's rows as ASCII (`scrtab.a99`, from `scrtab.py`); the 64-column font, copied to the 32K (>A000) when a 64-column session starts. XMODEM, PETSCII and Viewdata were in bank 3 in the first 1.1; they moved to bank 2 while a fault on Fabrizio's console was being chased, which turned out to be the F18A check below.
-- bank 4: `ROM/cmdr.a99`, APEDSK COMMANDER (texts in `ROM/cmd_*.a99`); banks 5–7 hold only the shared code for now;
+- banks 4–7: APEDSK COMMANDER (`ROM/cmdr.a99`, `cmdv.a99`, `cmimg.a99`, `cmfile.a99`; texts from `cmtext.py`): [COMMANDER.md](COMMANDER.md);
 - texts in `ROM/text_*.a99` (menus) and `ROM/term_*.a99`, `ROM/xm_*.a99` (session, transfers: bank 1, which shows them);
 - generated: `font.a99` (`font.py`, 40/80 columns), `font64.a99` (`font64.py`), `inv0.a99` and `inv1.a99` (`inverse.py`), `special_font.a99` (`special.py`: the PETSCII graphics and a few Viewdata signs).
 
@@ -272,9 +272,9 @@ In 80 columns (F18A): about 55,000 cycles for a packet of 31 bytes (each charact
 XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in about 1.3 seconds, with blocks of 128 or 1K, sectors written on the disk included: about 700 bytes a second. On the hardware the Arduino's time for each RECV and for the SD card comes on top.
 
 
-## APEDSK COMMANDER (in development)
+## APEDSK COMMANDER
 
-A two-panel file manager for APEDSK99 in the spirit of Norton Commander, in the same ROM (bank 4): the third entry of the TI menu, or C from the BBS list. For now the skeleton: the two panels (DSK1 on the left, the SD card on the right; the active one with a double frame), FCTN-S / FCTN-D to change panel, FCTN-9 to the BBS list, FCTN+= to the title screen. The file commands come next: most need only the ROM (the disk DSR's subprograms, the catalog, the APEDSK99 commands MDSK, LDIR, SMAP, CDIR), a few new firmware (files on the SD card outside the disk images).
+The third entry of the TI menu, in banks 4-7 of the same ROM: a two-panel manager for APEDSK99 (the SD card's folders and images on the left, the files of DSK1-3 on the right). It is described in [COMMANDER.md](COMMANDER.md).
 
 ## Testing
 

@@ -53,6 +53,7 @@ CALLST EQU  >5FC6
 CALLBF EQU  >5FC8
 ACOMND EQU  >5FE8
 WCOMND EQU  >5FF8
+RDINT  EQU  >5FEA                     * APEDSK99 lists: INC asks for the next row
 
 * --- VDP memory (free in the three screen modes; disk buffers from >37D8)
 PATTAB EQU  >0800                     * text mode patterns
@@ -236,6 +237,21 @@ GOCMD  CLR  @>6008
 * FCTN+= from any bank: the quit of the BBS list (bank 0)
 GOQUIT CLR  @>6000
        B    @BKQUIT
+
+* BL @FARX / DATA bank, routine, back: runs a routine of another bank (bank =
+* its switch address, >6000 + 2 * n) and comes back to the bank back (R12, R13 lost)
+FARX   MOV  *R11+,R12
+       MOV  *R11+,R13
+       DECT R10
+       MOV  *R11+,*R10
+       DECT R10
+       MOV  R11,*R10
+       CLR  *R12
+       BL   *R13
+       MOV  *R10+,R11
+       MOV  *R10+,R12
+       CLR  *R12
+       B    *R11
 
 * to the terminal (bank 1) and back to the BBS list (bank 0)
 GOTERM CLR  @>6002
@@ -629,9 +645,13 @@ PERIOD TEXT '.'
        COPY "bitmap6.a99"
        COPY "font64.a99"
 
-* bank 4: APEDSK COMMANDER; banks 5-7 free (only the shared code)
+* banks 4-7: APEDSK COMMANDER (cmdr.a99: the panels, the lists, the routines
+* and texts the others use; cmdv.a99: the viewer, printing, running E/A 5
+* programs, the help; cmimg.a99: the image commands; cmfile.a99: the file
+* commands, the favourites)
        BANK 4
        COPY "cmdr.a99"
+       COPY "cinv.a99"
        .ifdef ITALIAN
        COPY "cmd_it.a99"
        .else
@@ -639,10 +659,15 @@ PERIOD TEXT '.'
        .endif
 
        BANK 5
-B5FREE DATA 0
+       COPY "cmdv.a99"
+       .ifdef ITALIAN
+       COPY "cmv_it.a99"
+       .else
+       COPY "cmv_en.a99"
+       .endif
        BANK 6
-B6FREE DATA 0
+       COPY "cmimg.a99"
        BANK 7
-B7FREE DATA 0
+       COPY "cmfile.a99"
 
        END
