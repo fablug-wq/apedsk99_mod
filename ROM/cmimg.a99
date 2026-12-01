@@ -761,13 +761,13 @@ C6P    TEXT 'p'
        EVEN
 C6TEN  DATA 10
 
-* the filter: a letter or a digit typed in the left panel starts it, each
-* one more keeps only the entries whose name starts with what is typed (the
+* FCTN-F: the filter of the left panel: each letter or digit typed keeps
+* only the entries whose name starts with what is typed (the
 * list is in order: they are one run of it, shown from CMLBAS). FCTN-S takes
 * the last one back, FCTN-4 (CLEAR) empties it; ENTER keeps the list so,
 * ENTER with nothing typed or FCTN-9 shows all of it again.
-CMFILT CLR  @CMFLN                    * R0: the key that started it
-       JMP  CMFT4
+CMFILT CLR  @CMFLN
+       JMP  CMFT1
 CMFT0  CLR  @CMFLN
 CMFT1  BL   @CMFAPP                   * the list for the filter, drawn
        BL   @C6FH
@@ -821,10 +821,7 @@ CMFT5  MOV  @CMFLN,R1
        MOVB R0,@CMFLS(R1)
        INC  @CMFLN
        JMP  CMFT1
-CMFT6  MOV  @CMFLN,R1                 * another key: nothing typed yet, back to
-       JNE  CMFT1                     * the keys of the panel
-       BL   @C6GO
-       DATA >6008,CMLOOP
+CMFT6  JMP  CMFT1                     * another key: nothing
 * the filter applied: CMLBAS, CMLN = the run of the images starting with it
 CMFAPP MOV  @CMFLN,R1                 * CMFLS ends with 0
        CLR  R0
@@ -832,13 +829,13 @@ CMFAPP MOV  @CMFLN,R1                 * CMFLS ends with 0
        CLR  @CMLCUR
        CLR  @CMLTOP
        CLR  @CMLN
+       CLR  R6                        * the first of the run, 0 none yet
        LI   R4,CMENT+24               * after ".." (at the root: from the first)
        LI   R5,1
        MOV  @CMROOT,R0
        JEQ  CMFA1
        LI   R4,CMENT
        CLR  R5
-       CLR  R6                        * the first of the run, 0 none yet
 CMFA1  C    R5,@CMLALL
        JHE  CMFA8
        LI   R1,CMFLS                  * this one starts with it?
@@ -865,7 +862,8 @@ CMFA5  AI   R4,24
        JMP  CMFA1
 CMFA8  MOV  R6,R6
        JNE  CMFA9
-       LI   R6,CMENT                  * none: an empty list
+       LI   R6,CMENT+24               * none: an empty list (not CMENT: that is
+*                                       the whole list, ".." counted off)
 CMFA9  MOV  R6,@CMLBAS
        B    *R11
 C6LA   TEXT 'a'

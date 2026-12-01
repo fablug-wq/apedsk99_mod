@@ -1645,7 +1645,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(pat(inv[ord("A")]), bytes(b ^ 0xFF for b in a))
 
     def test_commander_filter(self):
-        """a folder of 121 images (more than the 96 of before), all listed; a letter starts
+        """a folder of 121 images (more than the 96 of before), all listed; FCTN-F starts
         the filter, which keeps the images starting with what is typed, FCTN-S one
         back, FCTN-4 empty, ENTER keeps it, ENTER with nothing typed or FCTN-9 the
         whole list; SHIFT FCTN-X / E a page; FCTN-9 the root"""
@@ -1661,9 +1661,16 @@ class TestRom(unittest.TestCase):
         with self.commander() as m:
             self.cm_folder(m, "MOLTE")
             cm_wait(m, "121 images", 600)
-            m.type("I")                                                # a letter starts it
-            cm_wait(m, "Filter: I_")
-            m.type("MG1")
+            m.press("FCTN", "F")                                       # FCTN-F starts it
+            cm_wait(m, "Filter: _")
+            m.type("2")                                                # none: an empty list
+            cm_wait(m, "Filter: 2_")
+            self.assertIn("0 images", foot(m))
+            m.press("FCTN", "S")                                       # back: all, no ".."
+            cm_wait(m, "Filter: _")
+            self.assertIn("121 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:8], "IMG001")
+            m.type("IMG1")
             cm_wait(m, "Filter: IMG1_")
             self.assertIn("21 images", foot(m))
             self.assertEqual(cm_rows(m)[3][2:8], "IMG100")
@@ -1688,11 +1695,13 @@ class TestRom(unittest.TestCase):
             m.type("\r")                                               # the keys work on it
             cm_yes(m, "Mount ZETA? 1,2,3 disk, other key NO", "3")
             cm_wait(m, "3:ZETA", 600)
+            m.press("FCTN", "F")
             m.type("Z")
             cm_wait(m, "Filter: Z_")
             m.press("FCTN", "9")                                       # FCTN-9: all again
             m.frames(30)
             self.assertIn("121 images", foot(m))
+            m.press("FCTN", "F")
             m.type("I")
             cm_wait(m, "Filter: I_")
             m.press("FCTN", "S")
@@ -1845,7 +1854,7 @@ class TestRom(unittest.TestCase):
         with self.commander() as m:
             self.cm_folder(m, "GIOCHI")
             cm_cursor(m, "TOOLS")
-            m.press("FCTN", "F")
+            m.press("FCTN", "H")
             cm_wait(m, "Favourites")
             m.type("A")
             cm_wait(m, "Mount GIOCHI/TOOLS? 1,2,3")
@@ -1857,7 +1866,7 @@ class TestRom(unittest.TestCase):
             self.assertEqual(cm_extract(os.path.join(self.rig.sd, "DISKS", "_APEDSK1.DSK"), "APEFAV").strip(),
                              b"GIOCHI/TOOLS 3")
         with self.commander() as m:                                    # read at the start
-            m.press("FCTN", "F")
+            m.press("FCTN", "H")
             cm_wait(m, "GIOCHI/TOOLS")
             m.type("\r")
             cm_wait(m, "3:TOOLS")

@@ -38,7 +38,7 @@ def rowdata(markup, width, zero=False):
 # the title row and the key rows of the two panels (the modifier once a row)
 TITLE = " APEDSK COMMANDER" + " " * 15 + "{AID} Help"
 KEYS_L = (" {FCTN} {A}-Action {M}-Move {C}-Copy {N}-New",
-          "        {,/.}-FTP  {ENTER}-Mount")
+          "        {,/.}-FTP {F}-Filter {ENTER}-Mount")
 KEYS_R = ("{CTRL} {C}-Copy {X}-Cut {V}-Paste {D}-Del {R}-Ren",
           "       {SPACE}-View {ENTER}-Run {P}-Prot {L}-Prt")
 # label -> (english, italian); lists for multi-line boxes
@@ -140,10 +140,10 @@ T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesis
 # the help (AID): rows 0-23, {...} in inverse
 H_EN=[(0," APEDSK COMMANDER - keys"),
 (2," {FCTN} S/D   left / right panel"),(3,"    + E/X   up / down (+{SHIFT}: page)"),
-(4,"    + 1/2/3 DSK1-3 on the right"),(5,"    + F     favourites"),(6,"    + R     change the DSR"),
+(4,"    + 1/2/3 DSK1-3 on the right"),(5,"    + H     favourites"),(6,"    + R     change the DSR"),
 (7,"    + I     disk information"),
 (9," Left: folders, disk images"),(10," {ENTER}      open a folder, mount"),
-(11," A-Z 0-9    filter ({FCTN} S, 4, 9)"),(12," {FCTN} A     delete, rename, protect"),
+(11," {FCTN} F     filter, then S 4 9 {ENTER}"),(12,"    + A     delete, rename, protect"),
 (13,"    + M/C   move, copy to a folder"),(14,"    + ,/.   put on, get from FTP"),
 (15,"    + N     new image (BLANK on FTP)"),
 (17," Right: the files of a disk"),(18," {ENTER} {SPACE} mark [x]"),

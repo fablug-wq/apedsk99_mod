@@ -31,7 +31,7 @@ The screenshots come from `ROM/cmshots.py` (the emulated console, the disk image
  GAMES1    TI-GAMES   1S/SD                    <- the entry under the cursor, messages
 ──────────────────────────────────────────
  FCTN A-Action M-Move C-Copy N-New             <- the keys of the active panel
-        ,/.-FTP  ENTER-Mount                      (FCTN, CTRL, the keys in inverse)
+        ,/.-FTP F-Filter ENTER-Mount                    (FCTN, CTRL, the keys in inverse)
 ```
 
 **Every key that changes something has FCTN or CTRL**, so a key typed by mistake does nothing; inside the boxes (favourites, the disk information, the actions) the plain letters stay. The modifier is written once a row; AID shows all the keys.
@@ -41,7 +41,7 @@ The screenshots come from `ROM/cmshots.py` (the emulated console, the disk image
 | FCTN-S / FCTN-D | the left / right panel (the active one has a double frame) |
 | FCTN-E / FCTN-X | up / down; with SHIFT a page (SHIFT is read from the keyboard, as KSCAN gives the same code) |
 | FCTN-1 / 2 / 3 | DSK1-3 in the right panel |
-| FCTN-F | the favourites |
+| FCTN-H | the favourites |
 | FCTN-R | change the DSR (below) |
 | FCTN-I | the disk of the right panel: volume, image, sectors, files, protection; N changes the volume name |
 | FCTN-9 | back to the root of the SD card; in questions, inputs and boxes it is ESC |
@@ -56,7 +56,7 @@ The screenshots come from `ROM/cmshots.py` (the emulated console, the disk image
 | Key | |
 |---|---|
 | ENTER | `Mount NAME? 1,2,3 disk, other key NO`: MDSK. An image already mounted: `NAME: image already mounted on DSKn`. On a folder: open it |
-| a letter, a digit | the filter: each character typed keeps only the entries whose name starts with what is typed (`Filter: GA_` on the information row; folders at the root too); FCTN-S takes the last one back, FCTN-4 (CLEAR) empties it; ENTER keeps the list so filtered for the other keys, ENTER with nothing typed or FCTN-9 shows all of it again |
+| FCTN-F | the filter: each letter or digit typed keeps only the entries whose name starts with what is typed (`Filter: GA_` on the information row; folders at the root too); FCTN-S takes the last one back, FCTN-4 (CLEAR) empties it; ENTER keeps the list so filtered for the other keys, ENTER with nothing typed or FCTN-9 shows all of it again |
 | FCTN-A | the actions on the image, in a box (FCTN-E/X, ENTER; FCTN-9 back): Delete (RDSK; a mounted image is named in the question), Rename (NDSK: mounted; the TI volume name becomes the new name, as with CALL NDSK; then mounted again), Protect / unprotect (PDSK / UDSK: mounted) |
 | FCTN-, | send to the FTP server (FPUT); the key with `<` |
 | FCTN-. | get from the FTP server (FGET): the name typed; an image of that name in the folder: overwrite, Y/N; the key with `>` |
@@ -106,7 +106,7 @@ H switches to hexadecimal and back (the key row says the other mode: `H-HEX`, `H
 
 The name of the DSR file on the SD card is typed, without `.DSR` (`APEDSKPR` for the printer, `APEDSK99` back): no DSR name is in the ROM. The firmware runs ADSR: a name not found gives `DSR not found.` and nothing changes. Found, the firmware keeps it and restarts through its watchdog. From that reset to the start of its `setup()` its pins float, so the card's RAM (the DSR and the 32K) is out of reach; `setup()` then halts the TI, loads the DSR and lets it go. TI BASIC lives through this because by then it runs from the console; a program that keeps touching the card in those milliseconds stops. So after the command the commander runs only from its ROM (bank 7), with the workspace in the scratchpad, interrupts off and the VDP's frame flag as its clock, and touches nothing of the card for 3 seconds; then it waits for the DSR's >AA and starts again from the beginning. The restart brings back what the firmware has at power-on: the default images on DSK1–3 and the default folder, as after `CALL ADSR` in BASIC. The emulated console does not model the floating pins: the sequence is tested (`test_commander_dsr`), the hardware not yet.
 
-## The favourites (FCTN-F)
+## The favourites (FCTN-H)
 
 A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: `FOLDER/NAME n`), read when the commander starts. In the box: ENTER mounts (CDIR there, MDSK, CDIR back), A adds the image under the left cursor (the disk asked), D deletes, S saves to `DSK1.APEFAV`, FCTN-9 back.
 
