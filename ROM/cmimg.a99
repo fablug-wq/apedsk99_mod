@@ -459,7 +459,9 @@ CMMVB  LI   R0,CMSRN
        JNE  CMMVC
        BL   @C6GO
        DATA >6008,CMRDRW
-CMMVC  BL   @C6FH                 * the box with the steps
+CMMVC  BL   @C6FH                 * the panels again, the box with the steps
+       DATA CMDALL
+       BL   @C6FH
        DATA CMMVBX
        LI   R0,1                      * 1 NDSK TEMP
        BL   @C6FH

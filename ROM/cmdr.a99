@@ -1770,8 +1770,7 @@ CMMB2  MOVB *R1+,R2
        AI   R0,40
        DEC  R4
        JNE  CMMB1
-       LI   R0,8*40+6                 * the name and the folder
-       BL   @CMLCLR
+       BL   @CMLCLR                   * the name and the folder
        LI   R1,CMSRN
        BL   @CMLSTR
        LI   R1,CMARRW
@@ -1780,6 +1779,7 @@ CMMB2  MOVB *R1+,R2
        BL   @CMLSTR
        LI   R1,CMSLS0
        BL   @CMLSTR
+       LI   R0,8*40+6
        LI   R1,CMLINE
        BL   @PRZ
        MOV  *R10+,R11

@@ -6,6 +6,14 @@ It needs the 32K expansion and APEDSK99 with either DSR; the network commands of
 
 ## The screen
 
+| | |
+|---|---|
+| ![the root](screenshots/c01-root.png) | ![mounting](screenshots/c02-mount.png) |
+| ![files marked](screenshots/c03-files.png) | ![a BASIC program](screenshots/c05-basic.png) |
+| ![moving an image](screenshots/c09-move.png) | ![favourites](screenshots/c10-favourites.png) |
+
+The screenshots come from `ROM/cmshots.py` (the emulated console, the disk images of the tests).
+
 ```
  APEDSK COMMANDER
  1:GAMES1     2:TOOLS      3:-                 <- the images mounted on DSK1-3
