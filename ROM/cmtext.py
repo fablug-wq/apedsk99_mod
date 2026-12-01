@@ -121,14 +121,14 @@ T5=[("CVTERR","Error ","Errore "),("CVTNOD","No such device.","Periferica inesis
 H_EN=[(0," APEDSK COMMANDER - keys"),(2," FCTN-S/D   left / right panel"),(3," FCTN-E/X   up / down"),
 (4," 1 2 3      DSK1-3 in the right panel"),(5," F          favourites"),(6," FCTN+=     quit"),(7," S          change the DSR"),
 (8," Left: folders, disk images"),(9," ENTER SPACE open a folder, mount"),(10," M C        move, copy to a folder"),
-(11," D R P      delete, rename, protect"),(12," G U        get from, put on FTP"),(13," N          new image (BLANK on FTP)"),
+(11," D R P      delete, rename, protect"),(12," G U        get from, put on FTP"),(13," N          new image (BLANK on FTP)"),(14," FCTN-A     filter: the names typed"),
 (15," Right: the files of a disk"),(16," ENTER SPACE mark [x]   A all"),(17," C V        copy, paste"),
 (18," D R P      delete, rename, protect"),(19," T L        view, print to PIO"),(20," I X        disk info, run E/A 5"),
 (22," Any key: back")]
 H_IT=[(0," APEDSK COMMANDER - tasti"),(2," FCTN-S/D   pannello sx / dx"),(3," FCTN-E/X   su / giu'"),
 (4," 1 2 3      DSK1-3 nel pannello dx"),(5," F          preferiti"),(6," FCTN+=     esci"),(7," S          cambia il DSR"),
 (8," Sinistra: cartelle, immagini"),(9," INVIO SPAZIO apre cartella, monta"),(10," M C        sposta, copia in cartella"),
-(11," D R P      cancella, rinomina, protegge"),(12," G U        prende da, manda a FTP"),(13," N          immagine nuova (BLANK)"),
+(11," D R P      cancella, rinomina, protegge"),(12," G U        prende da, manda a FTP"),(13," N          immagine nuova (BLANK)"),(14," FCTN-A     filtro: i nomi digitati"),
 (15," Destra: i file di un disco"),(16," INVIO SPAZIO segna [x]  A tutti"),(17," C V        copia, incolla"),
 (18," D R P      cancella, rinomina, protegge"),(19," T L        vedi, stampa su PIO"),(20," I X        info disco, avvia E/A 5"),
 (22," Un tasto: indietro")]
@@ -159,6 +159,7 @@ T6 = [
 ("C6QGET", "Get ", "Prendo "), ("C6QFT2", " from the FTP server", " dal server FTP"),
 ("C6QNEW", "Create the image ", "Creo l'immagine "),
 ("C6QMOV", "Move ", "Sposto "), ("C6QCPY", "Copy ", "Copio "),
+("C6QFLT", "Filter: ", "Filtro: "), ("C6CUR", "_ FCTN-A clear ENTER", "_ FCTN-A vuoto INVIO"),
 ]
 T7 = [
 ("C7QPAS", "Paste ", "Incollo "), ("C7QON", " on DSK", " sul DSK"),

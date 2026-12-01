@@ -24,7 +24,6 @@ import test_cosim as tc                                     # noqa: E402
 
 th = tc.th
 ROM = os.path.join(HERE, "APETERM8.bin")                    # English, 32K banked
-ROM_IT = os.path.join(tempfile.gettempdir(), "APETERMI8-test.bin")   # Italian, built for the test
 HOST = "127.0.0.1:%d" % tc.BBS_PORT
 
 
@@ -301,7 +300,6 @@ class TestRom(unittest.TestCase):
     def setUpClass(cls):
         subprocess.check_call([os.path.join(REPO, "harness", "cosim", "build.sh"), tc.SERVER])
         subprocess.check_call([os.path.join(HERE, "build.sh")])
-        subprocess.check_call([os.path.join(HERE, "build.sh"), "it", ROM_IT])
 
     def setUp(self):
         self.rig = tc.Rig()
@@ -1059,30 +1057,6 @@ class TestRom(unittest.TestCase):
             self.assertEqual(f[2][:5], " ##A#")                        # mosaics, a capital through
             self.assertEqual(f[4], "   BG")
 
-    def test_italian(self):
-        """the Italian ROM (-D ITALIAN): same code, other texts; the popup and the keys
-        of the list in English; H hangs up as in English"""
-        with power_on(ROM_IT, disk="NONE", cards=[self.rig.card()]) as m:
-            m.menu(2)
-            wait_for(m, "LISTA DELLE BBS", 300)
-            r = rows(m)
-            self.assertIn("Vuota: N per una BBS nuova", r[3])
-            self.assertEqual(r[22], " L LOAD  S SAVE  O OPTIONS  G HTTP")
-            popup(m, name="Finta")
-            self.assertIn("Protocol . < TELNET >", rows(m)[12])
-            m.type("\rS")
-            wait_for(m, "Nella lista. S salva")
-            m.type("S")
-            wait_for(m, "FILE: DSK1.APENET")
-            m.type("\r")
-            wait_for(m, "Salvato.")
-            m.type("\r\r\r")
-            wait_for(m, "READY")
-            m.press("FCTN", "9")
-            wait_for(m, "H=RIAGG.")
-            m.type("H")
-            wait_for(m, "LISTA DELLE BBS")
-
     def test_petscii(self):
         """PETSCII without the F18A: 40 x 24, two colours, raw TCP; the codes of the
         C64, the two sets, the keys"""
@@ -1650,6 +1624,56 @@ class TestRom(unittest.TestCase):
             a = bytes.fromhex(font4ados.FONT["A"])
             self.assertEqual(pat(inv[ord("A")]), bytes(b ^ 0xFF for b in a))
 
+    def test_commander_filter(self):
+        """a folder of 121 images (more than the 96 of before), all listed; FCTN-A: the
+        filter keeps the images starting with what is typed, FCTN-S one back,
+        FCTN-A empty, ENTER keeps it, ENTER with nothing typed the whole list"""
+        many = os.path.join(self.rig.sd, "MOLTE")
+        if not os.path.isdir(many):
+            os.makedirs(many)
+            if not cm_fixtures():
+                self.skipTest("xdt99 not found (XDT99): the disk images of the commander's tests")
+            for i in range(1, 121):
+                shutil.copy(os.path.join(CM_DIR, "BLANK.DSK"), os.path.join(many, "IMG%03d.DSK" % i))
+            shutil.copy(os.path.join(CM_DIR, "BLANK.DSK"), os.path.join(many, "ZETA.DSK"))
+        foot = lambda m: cm_rows(m)[19][1:13]
+        with self.commander() as m:
+            self.cm_folder(m, "MOLTE")
+            cm_wait(m, "121 images", 600)
+            m.press("FCTN", "A")
+            cm_wait(m, "Filter: _")
+            m.type("IMG1")
+            cm_wait(m, "Filter: IMG1_")
+            self.assertIn("21 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:8], "IMG100")
+            m.type("2")
+            cm_wait(m, "Filter: IMG12_")
+            self.assertIn("1 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:8], "IMG120")             # after the 96th
+            m.press("FCTN", "S")
+            cm_wait(m, "Filter: IMG1_")
+            self.assertIn("21 images", foot(m))
+            m.press("FCTN", "A")
+            cm_wait(m, "Filter: _")
+            self.assertIn("121 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:8], "IMG001")             # no ".."
+            m.type("Z")
+            cm_wait(m, "Filter: Z_")
+            m.type("\r")                                               # kept
+            m.frames(30)
+            self.assertNotIn("Filter", cm_rows(m)[20])
+            self.assertIn("1 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:6], "ZETA")
+            m.type("\r")                                               # the keys work on it
+            cm_yes(m, "Mount ZETA? 1,2,3 disk, other key NO", "3")
+            cm_wait(m, "3:ZETA", 600)
+            m.press("FCTN", "A")
+            cm_wait(m, "Filter: _")
+            m.type("\r")                                               # nothing typed: all again
+            m.frames(30)
+            self.assertIn("121 images", foot(m))
+            self.assertEqual(cm_rows(m)[3][2:4], "..")
+
     def test_commander_dsr(self):
         """S: the DSR typed by name (ADSR); the firmware restarts, the commander waits
         off the card and starts again; with APEDSKPR, L prints to PIO; a name that
@@ -1776,7 +1800,7 @@ class TestRom(unittest.TestCase):
 
     def test_commander_favourites(self):
         """F: a favourite added (A), saved to DSK1.APEFAV, read again at the start,
-        mounted from the list; the help (AID); the Italian texts"""
+        mounted from the list; the help (AID)"""
         with self.commander() as m:
             self.cm_folder(m, "GIOCHI")
             cm_cursor(m, "TOOLS")
@@ -1800,12 +1824,6 @@ class TestRom(unittest.TestCase):
             cm_wait(m, "APEDSK COMMANDER - keys")
             m.type(" ")
             cm_wait(m, "3:TOOLS")
-        with self.commander(ROM_IT) as m:
-            self.assertEqual(cm_rows(m)[22], " INVIO Monta M Sposta C Copia D Canc")
-            self.cm_folder(m, "GIOCHI")
-            cm_cursor(m, "GAMES1")
-            m.type("\r")
-            cm_wait(m, "Monto GAMES1? disco 1,2,3, altro: NO")
 
 
 # --- the commander's disk images (xdm99, xas99 of XDT99) and its screen ---

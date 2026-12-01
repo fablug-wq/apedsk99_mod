@@ -81,10 +81,15 @@ CMPADR EQU  CV+390                    * a VDP address kept
 CMERRV EQU  CV+392                    * an error kept
 CMBW   EQU  CV+394                    * CMBOX: width, height
 CMBH   EQU  CV+396
+* (CV+400 - CV+487: bank 5)
+CMLBAS EQU  CV+488                    * the left list as shown: its first entry (the filter)
+CMLALL EQU  CV+490                    * left: all the entries, the filter off
+CMFLN  EQU  CV+492                    * the filter: its characters, then them (10)
+CMFLS  EQU  CV+494
 
 * --- the lists, in the 32K (the terminal's areas: it is not running)
-CMENT  EQU  >A000                     * left: 24 bytes each, CMLMAX
-CMLMAX EQU  96
+CMENT  EQU  >2D80                     * left: 24 bytes each, CMLMAX (up to >3E60;
+CMLMAX EQU  180                       * the BBS list's place, not used here)
 CE.KND EQU  10                        * 0 image, 1 folder, 2 ".."
 CE.PRT EQU  11
 CE.SID EQU  12
@@ -178,7 +183,7 @@ CMK9   B    *R11
 CMKEYS DATA K.LEFT,CMGOL,K.RGHT,CMGOR,K.UP,CMUP,K.DOWN,CMDOWN
        DATA '1',CMD1,'2',CMD2,'3',CMD3,K.QUIT,GOQUIT,K.AID,CMHELP,'F',ZFAV,'S',ZDSR,0
 CMKEYL DATA K.ENTR,CMLSEL,' ',CMLSEL,'D',ZIDEL,'R',ZIREN,'P',ZIPRO
-       DATA 'U',ZIPUT,'G',ZIGET,'N',ZINEW,'M',ZIMOV,'C',ZICPY,0
+       DATA 'U',ZIPUT,'G',ZIGET,'N',ZINEW,'M',ZIMOV,'C',ZICPY,'|',ZFILT,0
 CMKEYR DATA K.ENTR,CMMARK,' ',CMMARK,'A',CMALL,'C',ZCOPY,'V',ZPAST
        DATA 'D',ZFDEL,'R',ZFREN,'P',ZFPRO,'T',CMVIEW,'L',CMPRNT
        DATA 'I',ZINFO,'X',CMRUN,0
@@ -404,8 +409,11 @@ CMF6   LI   R0,2*40+1
        LI   R5,CMTFLD
        MOV  @CMROOT,R2
        JNE  CMF7
-       DEC  R0                        * not ".."
        LI   R5,CMTIMG
+       LI   R1,CMENT                  * not ".." (none when filtered)
+       C    R1,@CMLBAS
+       JNE  CMF7
+       DEC  R0
 CMF7   BL   @CMLNUM
        MOV  R5,R1
        BL   @CMLSTR
@@ -454,7 +462,7 @@ CMDL1  MOV  @CMLTOP,R5
        BL   @CMLSTR
        MOV  R5,R6
        MPY  @CM24,R6                  * R7 = its offset
-       AI   R7,CMENT
+       A    @CMLBAS,R7
        MOV  R7,R1
        LI   R2,10
        BL   @CMLNAM
@@ -615,7 +623,7 @@ CMDINF DECT R10
 CMDI0
        MOV  @CMLCUR,R7
        MPY  @CM24,R7
-       AI   R8,CMENT
+       A    @CMLBAS,R8
        MOV  R8,R7
        MOVB @CE.KND(R7),R0
        JEQ  CMDI2
@@ -1239,6 +1247,7 @@ CMFLD  DECT R10
        MOV  R11,*R10
        CLR  @CMROOT
        LI   R0,CMENT                  * ".." first
+       MOV  R0,@CMLBAS
        LI   R1,CMDOTS
        LI   R2,24
 CMFL1  MOVB *R1+,*R0+
@@ -1254,6 +1263,7 @@ CMFL1  MOVB *R1+,*R0+
        BL   @CMLIST
        LI   R4,2                      * after ".."
        BL   @CMSORT
+       MOV  @CMLN,@CMLALL
        MOV  *R10+,R11
        B    *R11
 CMLDH  MOV  @CMROW,R5
@@ -1355,6 +1365,7 @@ CMRTL  DECT R10
        JEQ  CMRT9
        LI   R5,CMFLDS
        LI   R6,CMENT
+       MOV  R6,@CMLBAS
 CMRT1  MOV  R5,R1
        MOV  R6,R2
        LI   R0,10
@@ -1441,7 +1452,7 @@ CMMSGA MOV  R1,@CMMSGV
 * the entry under the left cursor -> R7 (its address); R0 = its kind
 CMLENT MOV  @CMLCUR,R7
        MPY  @CM24,R7
-       AI   R8,CMENT
+       A    @CMLBAS,R8
        MOV  R8,R7
        MOVB @CE.KND(R7),R0
        SRL  R0,8
@@ -2022,6 +2033,8 @@ ZCOPY  BL   @CMGO
        DATA >600E,CMCOPY
 ZFAV   BL   @CMGO
        DATA >600E,CMFAV
+ZFILT  BL   @CMGO
+       DATA >600C,CMFILT
 ZDSR   BL   @CMGO
        DATA >600E,CMDSR
 ZFDEL  BL   @CMGO

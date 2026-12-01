@@ -21,4 +21,8 @@ C6QMOV TEXT 'Move '
        BYTE 0
 C6QCPY TEXT 'Copy '
        BYTE 0
+C6QFLT TEXT 'Filter: '
+       BYTE 0
+C6CUR  TEXT '_ FCTN-A clear ENTER'
+       BYTE 0
        EVEN

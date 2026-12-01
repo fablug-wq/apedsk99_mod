@@ -16,6 +16,7 @@ At the start `COMMANDER IS LOADING / PLEASE WAIT...` stays while the lists are r
 | ![files marked](screenshots/c03-files.png) | ![a BASIC program](screenshots/c05-basic.png) |
 | ![moving an image](screenshots/c09-move.png) | ![favourites](screenshots/c10-favourites.png) |
 | ![a question](screenshots/c12-confirm.png) | ![the start](screenshots/c00-loading.png) |
+| ![the filter](screenshots/c13-filter.png) | |
 
 The screenshots come from `ROM/cmshots.py` (the emulated console, the disk images of the tests).
 
@@ -52,6 +53,7 @@ The active panel has a double frame; FCTN-S / FCTN-D change panel, FCTN-E / FCTN
 | N | a new image: `BLANK.DSK` (an empty, unprotected image kept on the FTP server) is fetched, mounted on the disk chosen, renamed (NDSK) and mounted again |
 | M, C | move / copy the image to another folder (it must be mounted; not a protected image) |
 | F | the favourites (both panels) |
+| FCTN-A | the filter: each character typed keeps only the images whose name starts with what is typed (`Filter: GA_` on the information row); FCTN-S takes the last one back, FCTN-A empties it; ENTER keeps the list so filtered for the other keys, ENTER with nothing typed shows the whole folder again |
 
 **Move and copy** go through the FTP server, the only way the firmware has to write a file in another folder:
 
@@ -102,7 +104,7 @@ A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: 
 
 - SMAP gives 14 characters of a mounted image's `FOLDER/NAME`: a longer one is matched by its first 14.
 - LDIR lists every file of a folder: a file that is not a disk image shows as one.
-- The catalog: 127 files; the left panel: 96 entries; 48 folders.
+- The catalog: 127 files; the left panel: 180 images (in the 32K's low part, >2D80->3E5F, where the terminal keeps its BBS list); 48 folders.
 - Tested on the emulated console with the real firmware and DSR (`ROM/test_rom.py`, `test_commander_*`), not yet on real hardware.
 
 ## How it is made

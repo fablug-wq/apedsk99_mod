@@ -57,21 +57,23 @@ CVHT11 TEXT ' G U        prende da, manda a FTP'
        BYTE 0
 CVHT12 TEXT ' N          immagine nuova (BLANK)'
        BYTE 0
-CVHT13 TEXT ' Destra: i file di un disco'
+CVHT13 TEXT ' FCTN-A     filtro: i nomi digitati'
        BYTE 0
-CVHT14 TEXT ' INVIO SPAZIO segna [x]  A tutti'
+CVHT14 TEXT ' Destra: i file di un disco'
        BYTE 0
-CVHT15 TEXT ' C V        copia, incolla'
+CVHT15 TEXT ' INVIO SPAZIO segna [x]  A tutti'
        BYTE 0
-CVHT16 TEXT ' D R P      cancella, rinomina, protegge'
+CVHT16 TEXT ' C V        copia, incolla'
        BYTE 0
-CVHT17 TEXT ' T L        vedi, stampa su PIO'
+CVHT17 TEXT ' D R P      cancella, rinomina, protegge'
        BYTE 0
-CVHT18 TEXT ' I X        info disco, avvia E/A 5'
+CVHT18 TEXT ' T L        vedi, stampa su PIO'
        BYTE 0
-CVHT19 TEXT ' Un tasto: indietro'
+CVHT19 TEXT ' I X        info disco, avvia E/A 5'
+       BYTE 0
+CVHT20 TEXT ' Un tasto: indietro'
        BYTE 0
        EVEN
 CVMODT DATA CVM0,CVM1,CVM2,CVM3
 CVHTXT DATA 0*40,CVHT0,2*40,CVHT1,3*40,CVHT2,4*40,CVHT3,5*40,CVHT4,6*40,CVHT5,7*40,CVHT6,8*40,CVHT7
-       DATA 9*40,CVHT8,10*40,CVHT9,11*40,CVHT10,12*40,CVHT11,13*40,CVHT12,15*40,CVHT13,16*40,CVHT14,17*40,CVHT15,18*40,CVHT16,19*40,CVHT17,20*40,CVHT18,22*40,CVHT19,>FFFF
+       DATA 9*40,CVHT8,10*40,CVHT9,11*40,CVHT10,12*40,CVHT11,13*40,CVHT12,14*40,CVHT13,15*40,CVHT14,16*40,CVHT15,17*40,CVHT16,18*40,CVHT17,19*40,CVHT18,20*40,CVHT19,22*40,CVHT20,>FFFF

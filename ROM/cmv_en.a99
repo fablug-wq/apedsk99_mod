@@ -57,21 +57,23 @@ CVHT11 TEXT ' G U        get from, put on FTP'
        BYTE 0
 CVHT12 TEXT ' N          new image (BLANK on FTP)'
        BYTE 0
-CVHT13 TEXT ' Right: the files of a disk'
+CVHT13 TEXT ' FCTN-A     filter: the names typed'
        BYTE 0
-CVHT14 TEXT ' ENTER SPACE mark [x]   A all'
+CVHT14 TEXT ' Right: the files of a disk'
        BYTE 0
-CVHT15 TEXT ' C V        copy, paste'
+CVHT15 TEXT ' ENTER SPACE mark [x]   A all'
        BYTE 0
-CVHT16 TEXT ' D R P      delete, rename, protect'
+CVHT16 TEXT ' C V        copy, paste'
        BYTE 0
-CVHT17 TEXT ' T L        view, print to PIO'
+CVHT17 TEXT ' D R P      delete, rename, protect'
        BYTE 0
-CVHT18 TEXT ' I X        disk info, run E/A 5'
+CVHT18 TEXT ' T L        view, print to PIO'
        BYTE 0
-CVHT19 TEXT ' Any key: back'
+CVHT19 TEXT ' I X        disk info, run E/A 5'
+       BYTE 0
+CVHT20 TEXT ' Any key: back'
        BYTE 0
        EVEN
 CVMODT DATA CVM0,CVM1,CVM2,CVM3
 CVHTXT DATA 0*40,CVHT0,2*40,CVHT1,3*40,CVHT2,4*40,CVHT3,5*40,CVHT4,6*40,CVHT5,7*40,CVHT6,8*40,CVHT7
-       DATA 9*40,CVHT8,10*40,CVHT9,11*40,CVHT10,12*40,CVHT11,13*40,CVHT12,15*40,CVHT13,16*40,CVHT14,17*40,CVHT15,18*40,CVHT16,19*40,CVHT17,20*40,CVHT18,22*40,CVHT19,>FFFF
+       DATA 9*40,CVHT8,10*40,CVHT9,11*40,CVHT10,12*40,CVHT11,13*40,CVHT12,14*40,CVHT13,15*40,CVHT14,16*40,CVHT15,17*40,CVHT16,18*40,CVHT17,19*40,CVHT18,20*40,CVHT19,22*40,CVHT20,>FFFF

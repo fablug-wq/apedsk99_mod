@@ -21,4 +21,8 @@ C6QMOV TEXT 'Sposto '
        BYTE 0
 C6QCPY TEXT 'Copio '
        BYTE 0
+C6QFLT TEXT 'Filtro: '
+       BYTE 0
+C6CUR  TEXT '_ FCTN-A vuoto INVIO'
+       BYTE 0
        EVEN

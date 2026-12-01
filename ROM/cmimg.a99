@@ -278,7 +278,7 @@ CMIG3  BL   @C6FH
 * CMNAME among the images of the left list -> R0 = its entry + 1, 0 none
 CMFIND LI   R1,CMENT+24
        LI   R0,1
-CMFD1  C    R0,@CMLN
+CMFD1  C    R0,@CMLALL                 * all of them, a filter or not
        JHE  CMFD8
        LI   R2,CMNAME
        MOV  R1,R3
@@ -760,6 +760,104 @@ C6SP   TEXT ' '
 C6P    TEXT 'p'
        EVEN
 C6TEN  DATA 10
+
+* FCTN-A: the filter of the images. Each letter typed keeps only the images
+* whose name starts with what is typed (the list is in order: they are one
+* run of it, shown from CMLBAS); FCTN-A again empties it, FCTN-S takes the last
+* character back. ENTER: empty, the whole list again; else the list stays so.
+CMFILT MOV  @CMROOT,R0                * in a folder only
+       JEQ  CMFT0
+       BL   @C6GO
+       DATA >6008,CMLOOP
+CMFT0  CLR  @CMFLN
+CMFT1  BL   @CMFAPP                   * the list for the filter, drawn
+       BL   @C6FH
+       DATA CMDALL
+       BL   @C6FH                     * "Filter: ABC_"
+       DATA CMLCLR
+       LI   R1,C6QFLT
+       BL   @C6LS
+       LI   R1,CMFLS
+       BL   @C6FH
+       DATA CMLSTR
+       LI   R1,C6CUR
+       BL   @C6LS
+       BL   @C6FH
+       DATA CMMSHW
+       BL   @C6FH
+       DATA CMWKEY
+       CI   R0,'|'                    * FCTN-A: empty
+       JEQ  CMFT0
+       CI   R0,K.LEFT                 * FCTN-S: one back
+       JNE  CMFT2
+       MOV  @CMFLN,R0
+       JEQ  CMFT1
+       DEC  @CMFLN
+       JMP  CMFT1
+CMFT2  CI   R0,K.ENTR
+       JNE  CMFT3
+       MOV  @CMFLN,R0
+       JNE  CMFT9
+       LI   R0,CMENT                  * empty: all of it, ".." too
+       MOV  R0,@CMLBAS
+       MOV  @CMLALL,@CMLN
+       CLR  @CMLCUR
+       CLR  @CMLTOP
+CMFT9  BL   @C6GO
+       DATA >6008,CMRDRW
+CMFT3  CI   R0,' '                    * a character of a name
+       JLE  CMFT1
+       CI   R0,'~'
+       JH   CMFT1
+       MOV  @CMFLN,R1
+       CI   R1,8
+       JHE  CMFT1
+       SWPB R0
+       MOVB R0,@CMFLS(R1)
+       INC  @CMFLN
+       JMP  CMFT1
+* the filter applied: CMLBAS, CMLN = the run of the images starting with it
+CMFAPP MOV  @CMFLN,R1                 * CMFLS ends with 0
+       CLR  R0
+       MOVB R0,@CMFLS(R1)
+       CLR  @CMLCUR
+       CLR  @CMLTOP
+       CLR  @CMLN
+       LI   R4,CMENT+24               * after ".."
+       LI   R5,1
+       CLR  R6                        * the first of the run, 0 none yet
+CMFA1  C    R5,@CMLALL
+       JHE  CMFA8
+       LI   R1,CMFLS                  * this one starts with it?
+       MOV  R4,R2
+CMFA2  MOVB *R1+,R0
+       JEQ  CMFA4                     * yes
+       MOVB *R2+,R3
+       CB   R3,@C6LA                  * its lower case as upper
+       JL   CMFA3
+       CB   R3,@C6LZ
+       JH   CMFA3
+       AI   R3,->2000
+CMFA3  CB   R0,R3
+       JEQ  CMFA2
+       MOV  R6,R6                     * no: after the run, the end
+       JNE  CMFA8
+       JMP  CMFA5
+CMFA4  MOV  R6,R6
+       JNE  CMFA4B
+       MOV  R4,R6
+CMFA4B INC  @CMLN
+CMFA5  AI   R4,24
+       INC  R5
+       JMP  CMFA1
+CMFA8  MOV  R6,R6
+       JNE  CMFA9
+       LI   R6,CMENT                  * none: an empty list
+CMFA9  MOV  R6,@CMLBAS
+       B    *R11
+C6LA   TEXT 'a'
+C6LZ   TEXT 'z'
+       EVEN
 
 * a string of this bank after the message (CMLSTR reads bank 4 only)
 C6LS   MOV  @CMLP,R2

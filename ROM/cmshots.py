@@ -102,6 +102,13 @@ def main():
                 m.frames(1)
             m.screenshot(os.path.join(OUT, "c09-move.png"))
             tr.cm_wait(m, "Done.", 2000)
+            m.press("FCTN", "A")                                       # the filter
+            m.type("T")
+            tr.cm_wait(m, "Filter: T_")
+            shot("c13-filter.png")
+            m.press("FCTN", "A")
+            m.type("\r")
+            m.frames(30)
             tr.cm_cursor(m, "TOOLS")
             m.type("F")
             m.type("A")
