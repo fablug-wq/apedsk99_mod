@@ -1,9 +1,10 @@
 # Network terminal for telnet BBSes – design notes
 
-Status, 28 November 2026:
+Status, 2 December 2026 (the user manual of the whole cartridge: [MANUAL.md](MANUAL.md)):
 
 - **firmware:** done, tested in the PC harness and in the co-simulation (below);
 - **APEDSK TERMINAL 1.2**, the terminal cartridge (`ROM/`): written in assembly; a list of up to 50 BBSes, each with its own settings in a popup; ANSI in 40 × 24 (text), 40 × 27 two-colour, 40 × 25 in colour or 64 × 24 (bitmap) on the TMS9918, 80 × 25 with colours on the F18A; PETSCII (Commodore 64) in 40 × 24, 40 × 27 two-colour or 40 × 25 in colour, Viewdata (Prestel) in 40 × 24, both with full colours on the F18A; telnet or raw TCP; XMODEM, XMODEM-1K and YMODEM; PRINT SCREEN; HTTP download (files and disk images); tested on the emulated console against the real firmware and DSR;
+- **the cartridge** (since 2 December): 128K ROM + GROM with APEDSK COMMANDER and 4A DOS APEDSK beside the terminal;
 - **real hardware:** 1.0 and 1.1 tested by Fabrizio on his machine (TMS9918, W5100 shield, FinalGROM 99): ANSI and PETSCII in all the TMS9918 screens, Retrocampus BBS; 1.2 not tested yet.
 
 Screenshots from the emulator: `docs/screenshots/`. The early mockups: `docs/terminal-mockup.html` (open it in a browser).
@@ -306,7 +307,7 @@ The fourth entry of the TI menu, in banks 4-7 of the same ROM: a two-panel manag
   - PRINT SCREEN in ANSI text mode, 64 columns, PETSCII 40 × 27 and Viewdata (the file read back with xdm99);
   - the HTTP download (above); Viewdata flashing text coming and going;
   - 40 × 25 COL scrolling: a PETSCII page moves up whole rows, the pixels and the colours together;
-  - the Italian ROM; the firmware without the terminal commands (the ROM says it lacks them); no APEDSK99 in the box.
+  - the firmware without the terminal commands (the ROM says it lacks them); no APEDSK99 in the box.
 
   `ROM/screenshots.py` makes `docs/screenshots/`.
 

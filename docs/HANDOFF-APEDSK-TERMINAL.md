@@ -39,7 +39,7 @@ Code, comments, documentation and commit messages are in English.
 
 ### Firmware, ROM and tests
 - **Firmware:** `Arduino/APEDSK99_012n`, **unchanged since 1.1**; 1.2 is ROM only. Network commands >70–>73. About 440 bytes of flash left on the Uno. Harness 31/31.
-- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERM8.bin` (English). The Italian one is built with `ROM/build.sh it <file>`.
+- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERM8.bin` (English, 128K) with the GROM `ROM/APETERMG.bin`: the menu, 4A DOS APEDSK (bank 8), APEDSK COMMANDER (banks 4-7). The Italian ROM is no longer built or tested. User manual: `docs/MANUAL.md`.
 - **Tests:** `ROM/test_rom.py`, **32** tests, green with both DSRs (`APEDSK_DSR=APEDSKPR.DSR`). Co-simulation green.
 
 ### Fabrizio's hardware
@@ -135,7 +135,6 @@ Code, comments, documentation and commit messages are in English.
 cd apedsk99_mod
 export XDT99=<folder of xas99.py> TI99HEADLESS=<clone of ti99-headless>
 ROM/build.sh                                   # APETERM8.bin and bank space
-ROM/build.sh it <file>                         # Italian ROM
 python3 -W ignore ROM/test_rom.py              # 32 tests, about 6 minutes
 APEDSK_DSR=APEDSKPR.DSR python3 -W ignore ROM/test_rom.py
 python3 -W ignore harness/cosim/test_cosim.py

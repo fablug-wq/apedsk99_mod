@@ -133,6 +133,6 @@ Banks 4-7 of the cartridge ROM:
 | 6 | `cmimg.a99`, `cmi_*.a99` | the image commands and their questions |
 | 7 | `cmfile.a99`, `cmf_*.a99`, `cm4dos.a99`, `cinv7.a99` | the file commands, the disk information, the favourites, the start (the 4A DOS font, the inverse characters) |
 
-The texts come from `cmtext.py` (English and Italian, written by `build.sh`). Banks 6 and 7 call the routines of bank 4 through two short routines that are the first bytes of banks 4, 6 and 7, so they are at the same address in each: `BL @C6FH / DATA routine` calls one and comes back, `BL @C6GO / DATA >6008, routine` jumps to it. The strings stay in bank 4 and only bank 4's routines read them. Bank 5 is called with `FARX` from the shared code.
+The texts come from `cmtext.py` (English; the Italian ones are kept but no longer built). The user manual of the cartridge: [MANUAL.md](MANUAL.md). Banks 6 and 7 call the routines of bank 4 through two short routines that are the first bytes of banks 4, 6 and 7, so they are at the same address in each: `BL @C6FH / DATA routine` calls one and comes back, `BL @C6GO / DATA >6008, routine` jumps to it. The strings stay in bank 4 and only bank 4's routines read them. Bank 5 is called with `FARX` from the shared code.
 
 The APEDSK99 commands are written straight to `ACOMND` (with the FD1771 at rest, `>D0` in `WCOMND`); the lists (SMAP, LDIR) are read a row at a time, `INC @RDINT` asking for the next, until `CALLST` is `>F0`, as the CALLs of the DSR and the 4A DOS module do.
