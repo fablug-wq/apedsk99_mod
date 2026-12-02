@@ -129,6 +129,8 @@ At the root, the folders; in a folder, `..` and the disk images, in alphabetical
 - **FCTN-, / FCTN-.** (the keys with `<` and `>`): send the image to the FTP server / get one by name.
 - **FCTN-N**: a new image, from `BLANK.DSK` kept on the FTP server, renamed and mounted.
 
+`BLANK.DSK` and `TEMP.DSK` for the FTP server are in the repository's `FTP/` folder.
+
 ### Right panel: the files of DSK1-3
 
 FCTN-1, 2, 3 show DSK1, DSK2, DSK3. ENTER or SPACE mark a file `[x]`; CTRL-A marks all, or none.
