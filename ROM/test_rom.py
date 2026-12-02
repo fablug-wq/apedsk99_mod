@@ -1376,7 +1376,8 @@ class TestRom(unittest.TestCase):
 
     def test_4ados(self):
         """3 FOR APEDSK 4ADOS: the GROM's menu selects bank 8 (4A DOS APEDSK's ROM),
-        its APEDSK99 commands answer; Q resets with bank 8 still selected, and the
+        its APEDSK99 commands answer, ADSR too (4A DOS starts again with the
+        other DSR); Q resets with bank 8 still selected, and the
         menu, being in the GROM, still starts the terminal and the commander"""
         with power_on(ROM, disk="NONE", cards=[self.rig.card()]) as m:
             m.frames(200)
@@ -1389,6 +1390,13 @@ class TestRom(unittest.TestCase):
             wait_for(m, "DSK1.>", 300)
             m.type("SMAP\r")
             wait_for(m, "1=DISKS/_APEDSK1", 600)
+            shutil.copy(os.path.join(tc.REPO, "SD", "APEDSKPR.DSR"), self.rig.sd)
+            m.type("CLS\r")
+            m.frames(60)
+            m.type("ADSR APEDSKPR\r", wait=None)                      # the DSR changed, 4A DOS again
+            m.frames(900)
+            wait_for(m, "DSK1.>", 300)
+            self.assertEqual(m.ram(0x4049, 1), b"p")                  # v12p: APEDSKPR
             m.type("Q\r")
             m.frames(300)
             m.type(" ")
