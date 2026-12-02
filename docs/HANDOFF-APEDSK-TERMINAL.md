@@ -39,7 +39,7 @@ Code, comments, documentation and commit messages are in English.
 
 ### Firmware, ROM and tests
 - **Firmware:** `Arduino/APEDSK99_012n`, **unchanged since 1.1**; 1.2 is ROM only. Network commands >70–>73. About 440 bytes of flash left on the Uno. Harness 31/31.
-- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERM8.bin` (English, 128K) with the GROM `ROM/APETERMG.bin`: the menu, 4A DOS APEDSK (bank 8), APEDSK COMMANDER (banks 4-7). The Italian ROM is no longer built or tested. User manual: `docs/MANUAL.md`.
+- **ROM:** APEDSK TERMINAL **1.2**, `ROM/APETERMC.bin` (English, 128K) with the GROM `ROM/APETERMG.bin`: the menu, 4A DOS APEDSK (bank 8), APEDSK COMMANDER (banks 4-7). The Italian ROM is no longer built or tested. User manual: `docs/MANUAL.md`.
 - **Tests:** `ROM/test_rom.py`, **32** tests, green with both DSRs (`APEDSK_DSR=APEDSKPR.DSR`). Co-simulation green.
 
 ### Fabrizio's hardware
@@ -134,7 +134,7 @@ Code, comments, documentation and commit messages are in English.
 ```
 cd apedsk99_mod
 export XDT99=<folder of xas99.py> TI99HEADLESS=<clone of ti99-headless>
-ROM/build.sh                                   # APETERM8.bin and bank space
+ROM/build.sh                                   # APETERMC.bin and bank space
 python3 -W ignore ROM/test_rom.py              # 32 tests, about 6 minutes
 APEDSK_DSR=APEDSKPR.DSR python3 -W ignore ROM/test_rom.py
 python3 -W ignore harness/cosim/test_cosim.py
@@ -142,7 +142,7 @@ harness/run.sh                                 # firmware, 31 checks
 python3 ROM/screenshots.py                     # docs/screenshots/
 python3 harness/fake_bbs.py 2325 0.0.0.0 raw   # fake BBS on the LAN, to test from a real TI
 ```
-- Ports are fixed: 2324 (telnet), 2325 (raw), 2380 (HTTP in `test_http`). Do not run two suites at once and do not build while a suite runs: the suite uses `APETERM8.bin`.
+- Ports are fixed: 2324 (telnet), 2325 (raw), 2380 (HTTP in `test_http`). Do not run two suites at once and do not build while a suite runs: the suite uses `APETERMC.bin`.
 - Screenshots 12 and 13 change on every run only because of the clock: do not commit them for that.
 - To time a routine: `m.until` on it (addresses in `ROM/apeterm.lst`), then count frames until the return to FAR3 (>6058, >606C, >6080).
 

@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds the 64K cartridge ROM (eight 8K banks, non-inverted: the Classic99 /
-# FinalGROM99 / ti99-headless name ends in 8) from apeterm.a99:
-#   build.sh           APETERM8.bin    English
+# Builds the 128K cartridge ROM (8K banks, non-inverted; banks 0-7 from apeterm.a99,
+# bank 8 4A DOS APEDSK's) and its GROM (4A DOS's with the menu of grom.gpl):
+#   build.sh           APETERMC.bin + APETERMG.bin   English (FinalGROM 99: a mixed
+#                      image is C + G, 8 characters at most; the C file is banked)
 #   build.sh it [out]  APETERMI8.bin   Italian (-D ITALIAN), or the file out
 #   build.sh debug     APEDBG8.bin     English, -D DEBUG: under the title of the
 #                      list PATBAS, COLM, PFONT and SPINIT calls, the sum of the
@@ -34,7 +35,7 @@ elif [ "$1" = debug ]; then
     OUT=${2:-APEDBG8.bin}
     python3 "$XAS" -R -b -q -D DEBUG -o "$W/r.bin" apeterm.a99
 else
-    OUT=APETERM8.bin
+    OUT=APETERMC.bin
     python3 "$XAS" -R -b -q -o "$W/r.bin" -L apeterm.lst apeterm.a99
 fi
 python3 - "$W" "$OUT" <<'PY'
@@ -62,7 +63,7 @@ for l in open("apeterm.lst"):
     if len(f) > 4 and f[4] in ("START", "STARTC"):
         print("%s=%d" % (f[4], int(f[1], 16)))')
     python3 "$GA" -q -D START=$START STARTC=$STARTC -o "$W/g.bin" grom.gpl
-    python3 - "$W/g.bin" "${OUT%8.bin}G.bin" <<'PY'
+    python3 - "$W/g.bin" "${OUT%C.bin}G.bin" <<'PY'
 import sys
 g = bytearray(open("4ados/4ADOSG.BIN", "rb").read())
 menu = open(sys.argv[1], "rb").read()

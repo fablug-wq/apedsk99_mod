@@ -30,7 +30,7 @@
 * xmodem.a99 + special.a99 (the transfers; the PETSCII and Viewdata
 * fonts and the Viewdata page).
 * Texts: text_en / term_en / xm_en (default) or the _it ones (-D ITALIAN).
-* Build: build.sh -> APETERM8.bin (English); build.sh it -> APETERMI8.bin
+* Build: build.sh -> APETERMC.bin + APETERMG.bin (English); build.sh it -> APETERMI8.bin
 ********************************************************************************
        DEF  START
 

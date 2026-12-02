@@ -20,13 +20,13 @@ One cartridge for the TI-99/4A with an APEDSK99 card holds three programs: a ter
 | APEDSK 4ADOS | 4A DOS 1.0 (Monty Schmidt, 1987), a command line for disks, with the APEDSK99 commands (SMAP, MDSK, LDIR, ADSR...) | 32K; APEDSK99 |
 | APEDSK COMMANDER | A Norton Commander for APEDSK99: SD folders and images on the left, the files of DSK1-3 on the right; mount, copy, move, FTP, view, run | 32K; APEDSK99 (Jochen Buur's original firmware 0.12s is enough; FTP needs the network) |
 
-The cartridge is two files: a 128K bank-switched ROM, `APETERM8.bin`, and a GROM, `APETERMG.bin`. Both are needed: the menu lives in the GROM.
+The cartridge is two files: a 128K bank-switched ROM, `APETERMC.bin`, and a GROM, `APETERMG.bin`. Both are needed: the menu lives in the GROM.
 
 All three programs work with either APEDSK99 DSR: the standard one (`APEDSK99.DSR`) or the printer one (`APEDSKPR.DSR`, which adds the `PIO` printer that writes to the SD card and sends the file by FTP). Printing from the terminal or the commander needs APEDSKPR.
 
 ## Installing
 
-1. Copy `APETERM8.bin` and `APETERMG.bin` to the FinalGROM 99 SD card, side by side. The loader pairs them by name: the `8` file is the ROM (non-inverted banks), the `G` file the GROM. An emulator must also load both, as a ROM+GROM cartridge.
+1. Copy `APETERMC.bin` and `APETERMG.bin` to the FinalGROM 99 SD card, side by side, with these names. The FinalGROM 99 pairs a mixed image by its root name (8 characters at most): the `C` file is the ROM (banked, non-inverted), the `G` file the GROM. A ROM named with `8` would be taken as a separate image, and the GROM alone would start 4A DOS without its ROM. Emulators load the same pair (Classic99 and others find the `G` file next to the `C` file).
 2. On the APEDSK99 SD card keep the DSRs in the root: `APEDSK99.DSR` and, for printing, `APEDSKPR.DSR`. The terminal also needs the `APEDSK99_012n` firmware on the Arduino and the network settings in `ACFG.DSK`; the commander's FTP commands use the FTP server of the same file.
 3. Power on with the 32K expansion and APEDSK99 in the box, then choose an entry from the TI menu.
 
@@ -185,7 +185,7 @@ The design and the internals: [COMMANDER.md](COMMANDER.md).
 
 | Symptom | Cause, what to do |
 | --- | --- |
-| The menu shows only TI BASIC | The GROM `APETERMG.bin` was not loaded: it must sit next to `APETERM8.bin` with the same name. |
+| The menu shows only TI BASIC, or 4A DOS shows random characters and stops | The ROM and the GROM were not loaded as one image: the files must be `APETERMC.bin` and `APETERMG.bin`, side by side. |
 | `The terminal cannot start:` | No APEDSK99 card, or firmware without the network commands. The commander and 4A DOS still work with the older firmware. |
 | A key seems lost after `Please wait...` | The TI was still reading the disk; press it again when the message is gone. |
 | An image is missing in the left panel | More than 180 images in the folder. Files with names longer than 8 + 3 characters cannot be read by the firmware. |

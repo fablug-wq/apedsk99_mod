@@ -45,9 +45,9 @@ Facts that matter for the program:
 
 ## The terminal program: APEDSK TERMINAL 1.2
 
-A 128K bank-switched cartridge ROM (`ROM/APETERM8.bin`): 8K banks, non-inverted (a write to >6000 + 2 × n selects bank n), file name ending in 8; banks 0-3 the terminal, 4-7 the commander, 8 4A DOS APEDSK's ROM, 9-15 empty. With it a GROM (`ROM/APETERMG.bin`): 4A DOS APEDSK's, with the menu of `ROM/grom.gpl`. The menu is in the GROM, not in the ROM's header, so a reset with any bank selected (4A DOS's Q leaves bank 8) still shows it; each entry selects its bank, then starts: 2 FOR APEDSK TERMINAL, 3 FOR APEDSK 4ADOS, 4 FOR APEDSK COMMANDER (below). Until 1.2 the ROM was 32K, four banks, then 64K with the commander.
+A 128K bank-switched cartridge ROM (`ROM/APETERMC.bin`): 8K banks, non-inverted (a write to >6000 + 2 × n selects bank n), file name ending in C, as the FinalGROM 99 wants for a mixed ROM + GROM image (with 8 it would take the ROM and the GROM as two images); banks 0-3 the terminal, 4-7 the commander, 8 4A DOS APEDSK's ROM, 9-15 empty. With it a GROM (`ROM/APETERMG.bin`): 4A DOS APEDSK's, with the menu of `ROM/grom.gpl`. The menu is in the GROM, not in the ROM's header, so a reset with any bank selected (4A DOS's Q leaves bank 8) still shows it; each entry selects its bank, then starts: 2 FOR APEDSK TERMINAL, 3 FOR APEDSK 4ADOS, 4 FOR APEDSK COMMANDER (below). Until 1.2 the ROM was 32K, four banks, then 64K with the commander.
 
-- `ROM/APETERM8.bin`: English.
+- `ROM/APETERMC.bin`: English.
 - The Italian texts are still in the source but no longer built or tested.
 - Older versions: `ROM/v0.2/` (8K, 40 columns, `DSK1.BBSLIST`), for loaders without banks.
 

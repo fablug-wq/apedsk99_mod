@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(REPO, "harness", "cosim"))
 import test_cosim as tc                                     # noqa: E402
 
 th = tc.th
-ROM = os.path.join(HERE, "APETERM8.bin")                    # English, 32K banked
+ROM = os.path.join(HERE, "APETERMC.bin")                    # English, 128K banked (+ its G)
 HOST = "127.0.0.1:%d" % tc.BBS_PORT
 
 
