@@ -275,7 +275,7 @@ XMODEM in the emulator: 896 bytes (a TIFILES file of 3 sectors, 7 blocks) in abo
 
 ## APEDSK 4ADOS
 
-The third entry of the TI menu: 4A DOS (Monty Schmidt, 1987) with the APEDSK99 commands, as built by [fablug-wq/4ADOS_APEDSK99](https://github.com/fablug-wq/4ADOS_APEDSK99) (`cart/menu`: its files are in `ROM/4ados/`). Its ROM is bank 8 of the cartridge, its GROM the cartridge's GROM. The entry (`ROM/grom.gpl`) selects bank 8 and goes on with 4A DOS's own start (the ADSK module to the 32K, the font, the screen). Q resets to the title screen, with bank 8 still selected: the menu is in the GROM, so the three entries are there all the same. ADSR works from it too (4A DOS starts again with the other DSR). Tested on the emulated console (`test_4ados`: SMAP, ADSR, Q, then the terminal and the commander), not yet on real hardware.
+The third entry of the TI menu: 4A DOS (Monty Schmidt, 1987) with the APEDSK99 commands, as built by [fablug-wq/4ADOS_APEDSK99](https://github.com/fablug-wq/4ADOS_APEDSK99) (`cart/menu`: its files are in `ROM/4ados/`). Its ROM is bank 8 of the cartridge, its GROM the cartridge's GROM. The entry (`ROM/grom.gpl`) selects bank 8 and goes on with 4A DOS's own start (the ADSK module to the 32K, the font, the screen). Q resets to the title screen, with bank 8 still selected: the menu is in the GROM, so the three entries are there all the same. ADSR works from it too (4A DOS starts again with the other DSR). Tested on the emulated console (`test_4ados`: SMAP, ADSR, Q, then the terminal and the commander) and on Fabrizio's console (ADSR, 2 December 2026).
 
 ## APEDSK COMMANDER
 
