@@ -120,7 +120,7 @@ A list of images to mount at once, in `DSK1.APEFAV` (DIS/VAR 80, a record each: 
 - SMAP gives 14 characters of a mounted image's `FOLDER/NAME`: a longer one is matched by its first 14.
 - LDIR lists every file of a folder: a file that is not a disk image shows as one.
 - The catalog: 127 files; the left panel: 180 images (in the 32K's low part, >2D80->3E5F, where the terminal keeps its BBS list); 48 folders.
-- Tested on the emulated console with the real firmware and DSR (`ROM/test_rom.py`, `test_commander_*`). On Fabrizio's console (2 December 2026): the DSR change, SHIFT with FCTN-E/X, CTRL with ENTER and SPACE, an E/A 3 program.
+- Tested on the emulated console with the real firmware and DSR (`ROM/test_rom.py`, `test_commander_*`). On Fabrizio's console (2 December 2026): the DSR change, SHIFT with FCTN-E/X, CTRL with ENTER and SPACE, an E/A 3 program, moving and copying an image through FTP.
 
 ## How it is made
 

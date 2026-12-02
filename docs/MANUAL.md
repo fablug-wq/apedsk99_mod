@@ -198,4 +198,4 @@ The design and the internals: [COMMANDER.md](COMMANDER.md).
 
 Other limits: SMAP reports 14 characters of a mounted image's `FOLDER/NAME`; the catalog holds 127 files; folders are one level deep under the root, with names of up to 8 characters. The terminal's HTTP download takes plain `http://` only.
 
-What has been tested: everything on the emulated console with the real firmware and DSRs (42 tests, with both DSRs). On real hardware (TMS9918, W5100, FinalGROM 99): terminal 1.0 and 1.1 (Retrocampus BBS); the cartridge loaded as `APETERMC.bin` + `APETERMG.bin`; in the commander the DSR change, SHIFT with FCTN-E/X, CTRL with ENTER and SPACE, running an E/A 3 program; in 4A DOS, `ADSR`.
+What has been tested: everything on the emulated console with the real firmware and DSRs (42 tests, with both DSRs). On real hardware (TMS9918, W5100, FinalGROM 99): terminal 1.0 and 1.1 (Retrocampus BBS); the cartridge loaded as `APETERMC.bin` + `APETERMG.bin`; in the commander the DSR change, SHIFT with FCTN-E/X, CTRL with ENTER and SPACE, running an E/A 3 program, moving and copying an image to another folder through FTP; in 4A DOS, `ADSR`.
